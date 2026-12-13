@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import UPDATE_INTERVAL_HOURS
 from .contract_core import Contract, Evaluation, add_months, billing_period, evaluate
-from .contract_core.evaluation import MISSING_FORECAST_UNIT
+from .contract_core.evaluation import MISSING_FORECAST_UNAVAILABLE, MISSING_FORECAST_UNIT
 from .contract_core.keys import CONF_FORECAST_SENSOR, CONF_METER
 
 _LOGGER = logging.getLogger(__name__)
@@ -86,20 +86,23 @@ class ContractCoordinator(DataUpdateCoordinator[ContractResult]):
         return sorted(hours), first_hour_meter
 
     def _forecast(self, data: dict[str, Any]) -> tuple[float | None, str | None]:
-        """Erwarteter Restverbrauch in kWh und ein Code, wenn der Sensor wegen seiner Einheit nicht nutzbar ist.
+        """Erwarteter Restverbrauch in kWh und ein Code, wenn der eingetragene Sensor nicht nutzbar ist.
 
-        Unbrauchbare Zustände (nicht vorhanden, nicht numerisch, negativ) werden ohne Code übergangen: Dann ist
-        der Sensor nicht verfügbar. Eine fremde oder fehlende Einheit dagegen wird gemeldet.
+        Ohne eingetragenen Sensor gibt es keinen Code. Ist er eingetragen, aber sein Zustand fehlt, ist nicht numerisch
+        oder negativ, meldet `forecast_unavailable`, eine fremde oder fehlende Einheit `forecast_unit_unsupported`;
+        die Rechnung weicht dann auf das Vorjahr aus, aber nicht still.
         """
         entity_id = data.get(CONF_FORECAST_SENSOR)
-        if not entity_id or (state := self.hass.states.get(entity_id)) is None:
+        if not entity_id:
             return None, None
+        if (state := self.hass.states.get(entity_id)) is None:
+            return None, MISSING_FORECAST_UNAVAILABLE
         try:
             value = float(state.state)
         except ValueError:
-            return None, None
+            return None, MISSING_FORECAST_UNAVAILABLE
         if not math.isfinite(value) or value < 0:
-            return None, None
+            return None, MISSING_FORECAST_UNAVAILABLE
         factor = FORECAST_UNIT_FACTORS.get(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
         if factor is None:
             return None, MISSING_FORECAST_UNIT

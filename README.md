@@ -80,8 +80,9 @@ Je Vertrag ein Gerät mit diesen Sensoren. Aktualisierung stündlich und bei jed
 Ist ein Wert nicht berechenbar, ist der Zustand „unbekannt“ und das Attribut `missing` nennt die Gründe:
 `no_current_price`, `no_advance`, `no_statistics`, `statistics_start_after_period_start`, `no_price`,
 `no_forecast_basis`, `billing_start_in_future`, `meter_reading_inconsistent`. Der Code
-`forecast_unit_unsupported` (Prognose-Sensor mit fremder oder fehlender Einheit, wird ignoriert) steht bei Saldo und
-deckendem Abschlag. Der Code `fee_billing_unknown` ist eine Warnung: Der Wert ist
+`forecast_unit_unsupported` (Prognose-Sensor mit fremder oder fehlender Einheit, wird ignoriert) und der Code
+`forecast_unavailable` (Prognose-Sensor eingetragen, aber ohne brauchbaren Zustand) stehen bei Saldo und deckendem
+Abschlag; gerechnet wird dann mit dem Vorjahr, wenn es vorliegt. Der Code `fee_billing_unknown` ist eine Warnung: Der Wert ist
 berechnet, enthält aber Gebühren unbekannten Abrechnungswegs nicht.
 
 ## Rechenweg

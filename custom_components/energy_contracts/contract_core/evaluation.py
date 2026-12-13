@@ -29,6 +29,8 @@ MISSING_NO_CURRENT_PRICE = "no_current_price"
 MISSING_FEE_BILLING_UNKNOWN = "fee_billing_unknown"
 MISSING_METER_READING_INCONSISTENT = "meter_reading_inconsistent"
 MISSING_FORECAST_UNIT = "forecast_unit_unsupported"
+# Prognose-Sensor eingetragen, aber ohne brauchbaren Zustand (fehlt, nicht numerisch, negativ)
+MISSING_FORECAST_UNAVAILABLE = "forecast_unavailable"
 
 KEY_COST = "cost"
 KEY_ADVANCES = "advances"

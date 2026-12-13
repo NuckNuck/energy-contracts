@@ -103,13 +103,14 @@ async def test_forecast_sensor_gives_balance_and_covering_advance(hass: HomeAssi
     assert float(covering.state) == pytest.approx(((65 * 24 + 10 + 3000) * 0.30 + 120) / 12, abs=0.01)
 
 
-async def test_unusable_forecast_sensor_falls_back(hass: HomeAssistant):
+async def test_unusable_forecast_sensor_falls_back_and_is_reported(hass: HomeAssistant):
     await import_meter(hass, datetime(2026, 10, 8, tzinfo=BERLIN), datetime(2026, 12, 13, 11, tzinfo=BERLIN), 1.0)
     hass.states.async_set("sensor.test_forecast", "unavailable")
     await setup_entry(hass, [subentry(CONTRACT_DATA | {"forecast_sensor": "sensor.test_forecast"})])
     balance = state_of(hass, "balance_forecast")
     assert balance.state == STATE_UNKNOWN
-    assert balance.attributes["missing"] == ["no_forecast_basis"]
+    assert balance.attributes["missing"] == ["no_forecast_basis", "forecast_unavailable"]
+    assert state_of(hass, "covering_advance").attributes["missing"] == ["no_forecast_basis", "forecast_unavailable"]
 
 
 async def test_unknown_with_missing_codes(hass: HomeAssistant):

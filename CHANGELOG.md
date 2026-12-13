@@ -25,4 +25,5 @@ Erste Entwicklungsversion (Issue #1), nur Strom.
   Zeitraumbeginn die Lücke (Attribute `gap_kwh`, `gap_split`); ein widersprüchlicher Stand meldet
   `meter_reading_inconsistent`.
 - Der Prognose-Sensor darf in kWh, Wh oder MWh messen; andere Einheiten werden ignoriert und mit
-  `forecast_unit_unsupported` gemeldet.
+  `forecast_unit_unsupported` gemeldet; ein eingetragener, aber nicht verfügbarer Prognose-Sensor mit
+  `forecast_unavailable`.
