@@ -12,7 +12,8 @@ from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -44,6 +45,28 @@ class ContractCoordinator(DataUpdateCoordinator[ContractResult]):
         super().__init__(hass, _LOGGER, config_entry=entry, name=f"{entry.title} {subentry.title}",
                          update_interval=timedelta(hours=UPDATE_INTERVAL_HOURS))
         self.subentry = subentry
+
+    @callback
+    def async_track_forecast(self) -> CALLBACK_TYPE | None:
+        """Rechnet sofort neu, sobald der Prognose-Sensor wieder einen brauchbaren Wert hat.
+
+        Der Prognose-Sensor hängt oft selbst von den Sensoren dieser Integration ab und ist nach einem Neuladen kurz
+        nicht verfügbar; ohne Nachrechnen bliebe der Saldo bis zum nächsten stündlichen Lauf unbekannt. Solange der
+        letzte Lauf den Sensor nutzen konnte, löst eine Änderung keinen Lauf aus (die Zähler-Statistik wird nicht bei
+        jeder Änderung der Prognose neu gelesen).
+        """
+        entity_id = self.subentry.data.get(CONF_FORECAST_SENSOR)
+        if not entity_id:
+            return None
+
+        @callback
+        def _changed(event: Event[EventStateChangedData]) -> None:
+            issue = self._forecast(self.subentry.data)[1]
+            last = self.data.evaluation.missing if self.data else {}
+            if issue is None and any(MISSING_FORECAST_UNAVAILABLE in codes for codes in last.values()):
+                self.hass.async_create_task(self.async_request_refresh())
+
+        return async_track_state_change_event(self.hass, [entity_id], _changed)
 
     async def _async_update_data(self) -> ContractResult:
         data = dict(self.subentry.data)

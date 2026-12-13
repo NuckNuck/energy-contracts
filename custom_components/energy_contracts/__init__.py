@@ -23,6 +23,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergyContractsConfigEnt
     # Ein Fehler beim ersten Lauf hält die Einrichtung nicht auf: Die Sensoren sind dann nicht verfügbar.
     for coordinator in coordinators.values():
         await coordinator.async_refresh()
+        if (unsub := coordinator.async_track_forecast()) is not None:
+            entry.async_on_unload(unsub)
     entry.runtime_data = coordinators
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
