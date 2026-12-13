@@ -226,3 +226,15 @@ async def test_forecast_sensor_with_unsupported_unit_is_reported(hass: HomeAssis
         state = state_of(hass, key)
         assert state.state == STATE_UNKNOWN
         assert state.attributes["missing"] == ["no_forecast_basis", "forecast_unit_unsupported"]
+
+
+async def test_forecast_sensor_recovering_triggers_new_calculation(hass: HomeAssistant):
+    await import_meter(hass, datetime(2026, 10, 8, tzinfo=BERLIN), datetime(2026, 12, 13, 11, tzinfo=BERLIN), 1.0)
+    hass.states.async_set("sensor.test_forecast", "unavailable")
+    await setup_entry(hass, [subentry(CONTRACT_DATA | {"forecast_sensor": "sensor.test_forecast"})])
+    assert "forecast_unavailable" in state_of(hass, "balance_forecast").attributes["missing"]
+    hass.states.async_set("sensor.test_forecast", "3000", {"unit_of_measurement": "kWh"})
+    await hass.async_block_till_done()
+    balance = state_of(hass, "balance_forecast")
+    assert balance.attributes["basis"] == "forecast_sensor"
+    assert "missing" not in balance.attributes

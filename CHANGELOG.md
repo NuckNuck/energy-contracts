@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an dieser Integration. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.1.0b3] – 2026-12-13
+
+- Wird der Prognose-Sensor nach einem Neuladen wieder verfügbar, rechnen Saldo und deckender Abschlag sofort neu statt
+  erst beim nächsten stündlichen Lauf (Issue #5).
+
 ## [0.1.0b2] – 2026-12-13
 
 - Wird ein Vertrag geändert, während die Integration nach dem Start noch eingerichtet wird, rechnet sie danach mit
