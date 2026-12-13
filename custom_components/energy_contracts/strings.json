@@ -133,7 +133,7 @@
             "label": "Name of the fee, e.g. \"metering fee\". A new entry with the same label replaces the old one.",
             "amount": "Gross amount. 0 ends the fee, a negative amount is a credit (e.g. the flat grid-fee reduction under § 14a EnWG module 1).",
             "period": "Period the amount refers to.",
-            "billed_by": "\"Supplier\": on the supplier's bill, counts towards balance and advance. \"Separate\": own bill, e.g. from the metering operator; counts as cost, not towards the balance."
+            "billed_by": "\"Supplier\": on the supplier's bill, counts towards balance and advance. \"Separate\": own bill, e.g. from the metering operator; counts as cost, not towards the balance. \"Unknown\": not clarified yet; counts as cost, not towards balance and covering advance, both sensors report the amount (`unassigned_fees_eur`) and the code `fee_billing_unknown`."
           }
         },
         "add_advance": {
@@ -202,7 +202,8 @@
     "billed_by": {
       "options": {
         "supplier": "Supplier",
-        "separate": "Separate"
+        "separate": "Separate",
+        "unknown": "Unknown (not in balance)"
       }
     }
   },

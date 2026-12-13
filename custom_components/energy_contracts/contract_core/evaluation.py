@@ -11,10 +11,10 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
 from .keys import (BASIS_FORECAST_SENSOR, BASIS_PREVIOUS_PERIOD, BASIS_PREVIOUS_YEAR, BILLED_BY_SEPARATE,
-                   BILLED_BY_SUPPLIER, DAYS_PER_YEAR)
+                   BILLED_BY_SUPPLIER, BILLED_BY_UNKNOWN, DAYS_PER_YEAR)
 from .model import Contract
 from .period import add_years, billing_period, due_schedule, previous_period
-from .pricing import fixed_eur_year_at, price_at
+from .pricing import active_fees, fixed_eur_year_at, price_at
 
 Hours = Sequence[tuple[datetime, float]]
 
@@ -25,6 +25,8 @@ MISSING_NO_PRICE = "no_price"
 MISSING_NO_ADVANCE = "no_advance"
 MISSING_NO_FORECAST_BASIS = "no_forecast_basis"
 MISSING_NO_CURRENT_PRICE = "no_current_price"
+# Warnung, keine Sperre: Der Wert ist berechnet, enthält aber Gebühren unbekannten Abrechnungswegs nicht.
+MISSING_FEE_BILLING_UNKNOWN = "fee_billing_unknown"
 
 KEY_COST = "cost"
 KEY_ADVANCES = "advances"
@@ -43,6 +45,8 @@ class Evaluation:
     fixed_eur: float | None = None
     one_offs_eur: float | None = None
     separate_eur: float | None = None
+    unknown_eur: float | None = None
+    unassigned_fees_eur: float | None = None
     cost_eur: float | None = None
     due_dates: list[tuple[date, float | None]] = field(default_factory=list)
     advances_paid_eur: float | None = None
@@ -128,7 +132,19 @@ def evaluate(contract: Contract, now: datetime, hours: Hours, forecast_kwh: floa
     _evaluate_remaining(contract, result, today, floor_now, end_dt, hours, first_hour, forecast_kwh)
     _evaluate_balance(contract, result, today)
     _evaluate_covering(contract, result, today, hours, first_hour, stats_ok)
+    _flag_unassigned_fees(contract, result)
     return result
+
+
+def _flag_unassigned_fees(contract: Contract, result: Evaluation) -> None:
+    """Gebühren unbekannten Abrechnungswegs stehen nicht in Saldo und deckendem Abschlag: Betrag und Warncode."""
+    assert result.period_start is not None and result.period_end is not None
+    if not any(f.billed_by == BILLED_BY_UNKNOWN for d in _days(result.period_start, result.period_end)
+               for f in active_fees(contract.fees, d)):
+        return
+    result.unassigned_fees_eur = _fixed_cost(contract, result.period_start, result.period_end, BILLED_BY_UNKNOWN)
+    for key in (KEY_BALANCE, KEY_COVERING):
+        _add_missing(result, key, MISSING_FEE_BILLING_UNKNOWN)
 
 
 def _evaluate_cost(contract: Contract, result: Evaluation, today: date, past: Hours, first_hour: datetime | None,
@@ -141,6 +157,7 @@ def _evaluate_cost(contract: Contract, result: Evaluation, today: date, past: Ho
     result.energy_eur = _energy_cost(contract, past)
     result.fixed_eur = _fixed_cost(contract, result.period_start, today)
     result.separate_eur = _fixed_cost(contract, result.period_start, today, BILLED_BY_SEPARATE)
+    result.unknown_eur = _fixed_cost(contract, result.period_start, today, BILLED_BY_UNKNOWN)
     result.one_offs_eur = sum(o.amount for o in contract.one_offs if result.period_start <= o.date <= today)
     if result.energy_eur is None or result.fixed_eur is None:
         _add_missing(result, KEY_COST, MISSING_NO_PRICE)
@@ -200,8 +217,8 @@ def _evaluate_balance(contract: Contract, result: Evaluation, today: date) -> No
     assert (result.cost_eur is not None and result.separate_eur is not None and result.remaining_energy_eur is not None
             and rest_fixed is not None and result.advances_total_eur is not None)
     future_one_offs = sum(o.amount for o in contract.one_offs if today < o.date < result.period_end)
-    result.expected_cost_eur = (result.cost_eur - result.separate_eur + result.remaining_energy_eur + rest_fixed
-                                + future_one_offs)
+    result.expected_cost_eur = (result.cost_eur - result.separate_eur - (result.unknown_eur or 0.0)
+                                + result.remaining_energy_eur + rest_fixed + future_one_offs)
     result.balance_eur = result.expected_cost_eur - result.advances_total_eur
 
 

@@ -315,5 +315,55 @@ class EvaluationTest(unittest.TestCase):
         self.assertIn("no_current_price", r.missing["covering"])
 
 
+class UnknownFeeTest(unittest.TestCase):
+    """Gebühren mit unbekanntem Abrechnungsweg: in den Kosten, nicht in Saldo und deckendem Abschlag, nie still."""
+
+    HOURS = stats("2026-10-09", "2026-12-13") + hourly(at("2026-12-13"), NOW.replace(minute=0), 1.0)
+
+    def setUp(self):
+        self.plain = contract()
+        self.unknown = contract(fees=[fee("2026-10-09", "meter", 73, billed_by="unknown")])
+
+    def test_fixed_costs_split(self):
+        day = date(2026, 11, 1)
+        self.assertAlmostEqual(fixed_eur_year_at(self.unknown, day), 120 + 73)
+        self.assertAlmostEqual(fixed_eur_year_at(self.unknown, day, "supplier"), 120)
+        self.assertAlmostEqual(fixed_eur_year_at(self.unknown, day, "unknown"), 73)
+        self.assertEqual(fixed_eur_year_at(self.unknown, date(2026, 10, 1), "unknown"), 0)
+
+    def test_schedule_includes_unknown_fee(self):
+        self.assertAlmostEqual(price_schedule(self.unknown)[0]["fixed_eur_year"], 193)
+
+    def test_cost_includes_unknown_fee(self):
+        a = evaluate(self.plain, NOW, self.HOURS, forecast_kwh=1000.0)
+        b = evaluate(self.unknown, NOW, self.HOURS, forecast_kwh=1000.0)
+        self.assertAlmostEqual(b.unknown_eur, 65 * 73 / 365)
+        self.assertAlmostEqual(b.separate_eur, 0)
+        self.assertAlmostEqual(b.fixed_eur, a.fixed_eur + 65 * 73 / 365)
+        self.assertAlmostEqual(b.cost_eur, a.cost_eur + 65 * 73 / 365)
+
+    def test_balance_and_covering_exclude_unknown_fee_but_flag_it(self):
+        a = evaluate(self.plain, NOW, self.HOURS, forecast_kwh=1000.0)
+        b = evaluate(self.unknown, NOW, self.HOURS, forecast_kwh=1000.0)
+        self.assertAlmostEqual(b.balance_eur, a.balance_eur)
+        self.assertAlmostEqual(b.covering_advance_eur, a.covering_advance_eur)
+        self.assertAlmostEqual(b.unassigned_fees_eur, 73 * 365 / 365)
+        self.assertEqual(b.missing["balance"], ["fee_billing_unknown"])
+        self.assertEqual(b.missing["covering"], ["fee_billing_unknown"])
+        self.assertIsNone(a.unassigned_fees_eur)
+        self.assertNotIn("balance", a.missing)
+
+    def test_flag_added_even_when_value_is_not_computable(self):
+        r = evaluate(self.unknown, NOW, stats("2026-10-09", "2026-12-13"))
+        self.assertIsNone(r.balance_eur)
+        self.assertEqual(r.missing["balance"], ["no_forecast_basis", "fee_billing_unknown"])
+
+    def test_ended_unknown_fee_is_not_flagged(self):
+        c = contract(fees=[fee("2026-09-01", "meter", 73, billed_by="unknown"), fee("2026-10-01", "meter", 0)])
+        r = evaluate(c, NOW, self.HOURS, forecast_kwh=1000.0)
+        self.assertNotIn("balance", r.missing)
+        self.assertAlmostEqual(r.unknown_eur, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

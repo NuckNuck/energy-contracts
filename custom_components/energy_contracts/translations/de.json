@@ -133,7 +133,7 @@
             "label": "Name der Gebühr, z. B. „Messstellenentgelt“. Ein neuer Eintrag mit gleicher Bezeichnung löst den alten ab.",
             "amount": "Betrag brutto. 0 beendet die Gebühr, ein negativer Betrag ist eine Gutschrift (z. B. pauschale Netzentgelt-Reduzierung nach § 14a EnWG Modul 1).",
             "period": "Zeitraum, auf den sich der Betrag bezieht.",
-            "billed_by": "„Lieferant“: steht auf der Rechnung des Lieferanten und zählt zu Saldo und Abschlag. „Separat“: eigene Rechnung, z. B. vom Messstellenbetreiber; zählt zu den Kosten, nicht zum Saldo."
+            "billed_by": "„Lieferant“: steht auf der Rechnung des Lieferanten und zählt zu Saldo und Abschlag. „Separat“: eigene Rechnung, z. B. vom Messstellenbetreiber; zählt zu den Kosten, nicht zum Saldo. „Unbekannt“: noch nicht geklärt; zählt zu den Kosten, nicht zu Saldo und deckendem Abschlag, beide Sensoren nennen den Betrag (`unassigned_fees_eur`) und den Code `fee_billing_unknown`."
           }
         },
         "add_advance": {
@@ -202,7 +202,8 @@
     "billed_by": {
       "options": {
         "supplier": "Lieferant",
-        "separate": "Separat"
+        "separate": "Separat",
+        "unknown": "Unbekannt (nicht im Saldo)"
       }
     }
   },

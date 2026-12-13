@@ -21,7 +21,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import EnergyContractsConfigEntry
 from .const import DOMAIN
 from .contract_core import active_fees, advance_at, fixed_eur_year_at, price_at, price_schedule
-from .contract_core.keys import BILLED_BY_SEPARATE, BILLED_BY_SUPPLIER, CONF_ENERGY_TYPE, CONF_PRICE_GUARANTEE_UNTIL
+from .contract_core.keys import BILLED_BY_SEPARATE, BILLED_BY_SUPPLIER, BILLED_BY_UNKNOWN, CONF_ENERGY_TYPE, CONF_PRICE_GUARANTEE_UNTIL
 from .coordinator import ContractCoordinator, ContractResult
 
 
@@ -69,6 +69,7 @@ def _fixed_attrs(r: ContractResult) -> dict[str, Any]:
     today = _today(r)
     return {"by_supplier_eur_year": _round(fixed_eur_year_at(r.contract, today, BILLED_BY_SUPPLIER)),
             "separate_eur_year": _round(fixed_eur_year_at(r.contract, today, BILLED_BY_SEPARATE)),
+            "unknown_eur_year": _round(fixed_eur_year_at(r.contract, today, BILLED_BY_UNKNOWN)),
             "fees": [{"label": f.label, "amount_eur_year": _round(f.amount_eur_year), "billed_by": f.billed_by}
                      for f in active_fees(r.contract.fees, today)]}
 
@@ -117,6 +118,7 @@ DESCRIPTIONS: tuple[ContractSensorDescription, ...] = (
         attrs_fn=lambda r: {"energy_eur": _round(r.evaluation.energy_eur), "fixed_eur": _round(r.evaluation.fixed_eur),
                             "one_offs_eur": _round(r.evaluation.one_offs_eur),
                             "separate_eur": _round(r.evaluation.separate_eur),
+                            "unknown_eur": _round(r.evaluation.unknown_eur),
                             "consumed_kwh": _round(r.evaluation.consumed_kwh)},
         missing_fn=_missing("cost")),
     ContractSensorDescription(
@@ -131,13 +133,15 @@ DESCRIPTIONS: tuple[ContractSensorDescription, ...] = (
         attrs_fn=lambda r: {"basis": r.evaluation.remaining_basis,
                             "expected_cost_eur": _round(r.evaluation.expected_cost_eur),
                             "advances_total_eur": _round(r.evaluation.advances_total_eur),
-                            "remaining_kwh": _round(r.evaluation.remaining_kwh)},
+                            "remaining_kwh": _round(r.evaluation.remaining_kwh),
+                            "unassigned_fees_eur": _round(r.evaluation.unassigned_fees_eur)},
         missing_fn=_missing("balance")),
     ContractSensorDescription(
         key="covering_advance", translation_key="covering_advance", device_class=SensorDeviceClass.MONETARY,
         native_unit_of_measurement=CURRENCY, suggested_display_precision=2,
         value_fn=lambda r: _round(r.evaluation.covering_advance_eur),
-        attrs_fn=lambda r: {"period_kwh": _round(r.evaluation.covering_kwh), "basis": r.evaluation.covering_basis},
+        attrs_fn=lambda r: {"period_kwh": _round(r.evaluation.covering_kwh), "basis": r.evaluation.covering_basis,
+                            "unassigned_fees_eur": _round(r.evaluation.unassigned_fees_eur)},
         missing_fn=_missing("covering")),
 )
 
@@ -172,6 +176,6 @@ class ContractSensor(CoordinatorEntity[ContractCoordinator], SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         result = self.coordinator.data
         attrs = self.entity_description.attrs_fn(result)
-        if self.native_value is None:
-            attrs["missing"] = self.entity_description.missing_fn(result)
+        if missing := self.entity_description.missing_fn(result):
+            attrs["missing"] = missing
         return attrs

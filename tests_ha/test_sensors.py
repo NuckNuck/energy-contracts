@@ -149,3 +149,24 @@ async def test_each_contract_is_a_device(hass: HomeAssistant):
     assert len(dr.async_get(hass).devices) == 2
     assert entity_id(hass, "c2_energy_price") is not None
     assert METER in CONTRACT_DATA["meter"]
+
+
+async def test_unknown_fee_flagged_on_balance_and_covering_but_state_computed(hass: HomeAssistant):
+    await import_meter(hass, datetime(2026, 10, 8, tzinfo=BERLIN), datetime(2026, 12, 13, 11, tzinfo=BERLIN), 1.0)
+    hass.states.async_set("sensor.test_forecast", "3000")
+    fees = [{"valid_from": "2026-10-09", "label": "meter", "amount": 73.0, "period": "year", "billed_by": "unknown"}]
+    await setup_entry(hass, [subentry(CONTRACT_DATA | {"fees": fees, "forecast_sensor": "sensor.test_forecast"})])
+    balance = state_of(hass, "balance_forecast")
+    assert balance.state != STATE_UNKNOWN
+    assert balance.attributes["missing"] == ["fee_billing_unknown"]
+    assert balance.attributes["unassigned_fees_eur"] == 73.0
+    covering = state_of(hass, "covering_advance")
+    assert covering.state != STATE_UNKNOWN
+    assert covering.attributes["missing"] == ["fee_billing_unknown"]
+    assert covering.attributes["unassigned_fees_eur"] == 73.0
+    assert state_of(hass, "cost_billing_period").attributes["unknown_eur"] == round(65 * 73 / 365, 2)
+    fixed = state_of(hass, "fixed_costs")
+    assert fixed.state == "193.0"
+    assert fixed.attributes["unknown_eur_year"] == 73
+    assert fixed.attributes["by_supplier_eur_year"] == 120
+    assert state_of(hass, "energy_price").attributes["price_schedule"][0]["fixed_eur_year"] == 193

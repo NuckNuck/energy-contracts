@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date
 
-from .keys import BILLED_BY_SEPARATE
+from .keys import BILLED_BY_SUPPLIER
 from .model import Contract, FeeEntry, PriceEntry
 
 
@@ -35,11 +35,11 @@ def fees_eur_year_at(fees: Sequence[FeeEntry], day: date, billed_by: str | None 
 def fixed_eur_year_at(contract: Contract, day: date, billed_by: str | None = None) -> float | None:
     """Feste Kosten in €/Jahr: Grundpreis (läuft über den Lieferanten) plus Gebühren.
 
-    Ohne Preis-Eintrag zu `day` ist der Grundpreis unbekannt: Ergebnis None. Rein `separate` abgerechnete
-    Gebühren brauchen keinen Preis-Eintrag.
+    Ohne Preis-Eintrag zu `day` ist der Grundpreis unbekannt: Ergebnis None. Die Auswahl eines anderen Abrechnungswegs
+    als `supplier` (`separate`, `unknown`) enthält nur Gebühren und braucht keinen Preis-Eintrag.
     """
     fees = fees_eur_year_at(contract.fees, day, billed_by)
-    if billed_by == BILLED_BY_SEPARATE:
+    if billed_by not in (None, BILLED_BY_SUPPLIER):
         return fees
     price = price_at(contract.prices, day)
     return None if price is None else price.base_fee_eur_year + fees
