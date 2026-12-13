@@ -33,11 +33,15 @@ def subentry(data: dict[str, Any] | None = None, subentry_id: str = "c1", title:
             "data": data if data is not None else CONTRACT_DATA}
 
 
-async def import_meter(hass: HomeAssistant, start: datetime, end: datetime, kwh_per_hour: float = 1.0) -> None:
-    """Stundenstatistik `[start, end)` des Zählers mit konstantem Verbrauch (aufsummiert)."""
+async def import_meter(hass: HomeAssistant, start: datetime, end: datetime, kwh_per_hour: float = 1.0,
+                       state_offset: float = 0.0) -> None:
+    """Stundenstatistik `[start, end)` des Zählers mit konstantem Verbrauch (aufsummiert).
+
+    `state_offset` ist der Zählerstand, bei dem die Statistik beginnt (`state` = Offset + Summe).
+    """
     stats, moment, total = [], start, 0.0
     while moment < end:
-        stats.append(StatisticData(start=moment, state=total, sum=total))
+        stats.append(StatisticData(start=moment, state=state_offset + total, sum=total))
         total += kwh_per_hour
         moment += timedelta(hours=1)
     metadata = StatisticMetaData(has_sum=True, mean_type=StatisticMeanType.NONE, name=None, source="recorder",

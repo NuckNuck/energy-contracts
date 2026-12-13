@@ -33,12 +33,25 @@ werden mitgewählt.
 | Beginn des Abrechnungszeitraums | Lieferbeginn oder Tag nach der letzten Abrechnung; folgende Zeiträume ergeben sich automatisch |
 | Länge, Abschläge je Zeitraum, Fälligkeitstag | meist 12 Monate, 12 Abschläge (bei manchen Lieferanten 11), Tag 1 |
 | Preisgarantie bis | nur als Hinweis |
-| Prognose-Sensor | optional; Zustand = erwarteter Verbrauch in kWh von jetzt bis zum Zeitraumende |
+| Prognose-Sensor | optional; Zustand = erwarteter Verbrauch von jetzt bis zum Zeitraumende, Einheit kWh, Wh oder MWh (andere Einheiten meldet `forecast_unit_unsupported`) |
 
 Änderungen später: Untereintrag des Vertrags → „Neu konfigurieren“. Das Menü bietet Stammdaten ändern, Preis ab
-Stichtag, Gebühr, Abschlag ab Stichtag und Einmalbetrag hinzufügen sowie Eintrag entfernen. Gespeichert wird mit
+Stichtag, Gebühr, Abschlag ab Stichtag, Einmalbetrag und Zählerstand hinzufügen sowie Eintrag entfernen. Gespeichert wird mit
 „Speichern und schließen“. Ein Eintrag gilt ab seinem Stichtag bis zum nächsten. Existiert der Stichtag schon (bei
 Gebühren: mit gleicher Bezeichnung), meldet das Formular einen Fehler; nichts wird überschrieben.
+
+### Zählerstand zu Beginn des Abrechnungszeitraums
+
+Beginnt Home Assistant den Zähler erst nach dem Beginn des Abrechnungszeitraums aufzuzeichnen, fehlt der Verbrauch davor
+und die Kosten sind „unbekannt“ (`statistics_start_after_period_start`). Abhilfe: im Menü „Zählerstand hinzufügen“ den
+Zählerstand in kWh vom **Beginn des Abrechnungszeitraums** eintragen, wie er auf der letzten Rechnung, der
+Vertragsbestätigung oder einer Ablesung steht. Es zählt nur ein Stand genau an diesem Tag (00:00 Uhr); ein früherer Stand
+enthielte Verbrauch vor dem Zeitraum. Die Integration rechnet den Verbrauch der Lücke aus dem Zählerstand zu Beginn der
+ersten Statistikstunde minus dem eingetragenen Stand. Gilt in der Lücke ein Preis, kostet er kWh × Preis; wechselt der
+Preis in der Lücke, wird der Verbrauch gleichmäßig auf die Zeit der Lücke verteilt, ohne jahreszeitliche Gewichtung
+(wie § 12 Abs. 2 StromGVV). Der Zähler-Sensor muss dasselbe Zählwerk zeigen wie die Rechnung. Ist der berechnete
+Verbrauch negativ, meldet der Sensor `meter_reading_inconsistent`. Die Attribute `gap_kwh` und `gap_split`
+(`single_price` oder `time_proportional`) am Sensor „Kosten im Abrechnungszeitraum“ zeigen die Lücke.
 
 Gebühren (z. B. Messstellenentgelt) haben einen Abrechnungsweg:
 
@@ -59,14 +72,16 @@ Je Vertrag ein Gerät mit diesen Sensoren. Aktualisierung stündlich und bei jed
 | Arbeitspreis | aktueller Preis in €/kWh | `energy_type`, `price_schedule`, `fixed_eur_year`, `next_price`, `next_valid_from`, `price_guarantee_until` |
 | Feste Kosten | Grundpreis plus Gebühren in €/Jahr | `by_supplier_eur_year`, `separate_eur_year`, `unknown_eur_year`, `fees` |
 | Abschlag | aktueller Abschlag in € | `advance_schedule`, `next_advance`, `next_valid_from`, `advances_per_period`, `billing_start`, `billing_end`, `due_dates` |
-| Kosten im Abrechnungszeitraum | Kosten bisher in € | `energy_eur`, `fixed_eur`, `one_offs_eur`, `separate_eur`, `unknown_eur`, `consumed_kwh` |
+| Kosten im Abrechnungszeitraum | Kosten bisher in € | `energy_eur`, `fixed_eur`, `one_offs_eur`, `separate_eur`, `unknown_eur`, `consumed_kwh`, `gap_kwh`, `gap_split` |
 | Gezahlte Abschläge | fällige Abschläge bis heute in € | `count` |
 | Erwarteter Saldo | Prognose am Zeitraumende in €; positiv = Nachzahlung, negativ = Guthaben | `basis`, `expected_cost_eur`, `advances_total_eur`, `remaining_kwh`, `unassigned_fees_eur` |
 | Deckender Abschlag | Abschlag, der den Verbrauch deckt, in € (nur Hinweis, ändert nichts) | `period_kwh`, `basis`, `unassigned_fees_eur` |
 
 Ist ein Wert nicht berechenbar, ist der Zustand „unbekannt“ und das Attribut `missing` nennt die Gründe:
 `no_current_price`, `no_advance`, `no_statistics`, `statistics_start_after_period_start`, `no_price`,
-`no_forecast_basis`, `billing_start_in_future`. Der Code `fee_billing_unknown` ist eine Warnung: Der Wert ist
+`no_forecast_basis`, `billing_start_in_future`, `meter_reading_inconsistent`. Der Code
+`forecast_unit_unsupported` (Prognose-Sensor mit fremder oder fehlender Einheit, wird ignoriert) steht bei Saldo und
+deckendem Abschlag. Der Code `fee_billing_unknown` ist eine Warnung: Der Wert ist
 berechnet, enthält aber Gebühren unbekannten Abrechnungswegs nicht.
 
 ## Rechenweg

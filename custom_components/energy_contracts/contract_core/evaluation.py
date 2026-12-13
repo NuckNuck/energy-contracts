@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
 from .keys import (BASIS_FORECAST_SENSOR, BASIS_PREVIOUS_PERIOD, BASIS_PREVIOUS_YEAR, BILLED_BY_SEPARATE,
-                   BILLED_BY_SUPPLIER, BILLED_BY_UNKNOWN, DAYS_PER_YEAR)
+                   BILLED_BY_SUPPLIER, BILLED_BY_UNKNOWN, DAYS_PER_YEAR, GAP_SINGLE_PRICE, GAP_TIME_PROPORTIONAL)
 from .model import Contract
 from .period import add_years, billing_period, due_schedule, previous_period
 from .pricing import active_fees, fixed_eur_year_at, price_at
@@ -27,6 +27,8 @@ MISSING_NO_FORECAST_BASIS = "no_forecast_basis"
 MISSING_NO_CURRENT_PRICE = "no_current_price"
 # Warnung, keine Sperre: Der Wert ist berechnet, enthält aber Gebühren unbekannten Abrechnungswegs nicht.
 MISSING_FEE_BILLING_UNKNOWN = "fee_billing_unknown"
+MISSING_METER_READING_INCONSISTENT = "meter_reading_inconsistent"
+MISSING_FORECAST_UNIT = "forecast_unit_unsupported"
 
 KEY_COST = "cost"
 KEY_ADVANCES = "advances"
@@ -48,6 +50,9 @@ class Evaluation:
     unknown_eur: float | None = None
     unassigned_fees_eur: float | None = None
     cost_eur: float | None = None
+    gap_kwh: float | None = None
+    gap_split: str | None = None
+    gap_eur: float | None = None
     due_dates: list[tuple[date, float | None]] = field(default_factory=list)
     advances_paid_eur: float | None = None
     advances_paid_count: int = 0
@@ -103,13 +108,64 @@ def _add_missing(result: Evaluation, key: str, *codes: str) -> None:
             result.missing[key].append(code)
 
 
-def evaluate(contract: Contract, now: datetime, hours: Hours, forecast_kwh: float | None = None) -> Evaluation:
+def _gap_cost(contract: Contract, start: date, first_hour: datetime, kwh: float) -> tuple[float | None, str | None]:
+    """Kosten des Verbrauchs `kwh` in der Lücke `[start 00:00, first_hour)`.
+
+    Gilt in der Lücke durchgehend ein Preis-Eintrag, ist es `kwh × Preis` (`single_price`). Wechselt der Preis, wird
+    der Verbrauch gleichmäßig auf die Stunden der Lücke verteilt und je Stunde mit dem Preis des Tages bewertet
+    (`time_proportional`), ohne jahreszeitliche Gewichtung wie in § 12 Abs. 2 StromGVV. Ohne Preis an einem Tag der
+    Lücke ist das Ergebnis None.
+    """
+    weights: list[tuple[float, int]] = []  # (Preis €/kWh, Stunden)
+    entries = set()
+    for day in _days(start, first_hour.date() + timedelta(days=1)):
+        hours_in_day = first_hour.hour if day == first_hour.date() else 24
+        if hours_in_day == 0:
+            continue
+        entry = price_at(contract.prices, day)
+        if entry is None:
+            return None, None
+        entries.add(entry)
+        weights.append((entry.energy_price_eur_kwh, hours_in_day))
+    if len(entries) == 1:
+        return kwh * weights[0][0], GAP_SINGLE_PRICE
+    total_hours = sum(h for _, h in weights)
+    return sum(kwh * h / total_hours * p for p, h in weights), GAP_TIME_PROPORTIONAL
+
+
+def _resolve_gap(contract: Contract, result: Evaluation, start: date, first_hour: datetime,
+                 first_hour_meter: float | None) -> bool:
+    """Verbrauch zwischen Zeitraumbeginn und erster Statistikstunde aus einem Zählerstand am Zeitraumbeginn.
+
+    Nur ein Zählerstand genau am Zeitraumbeginn zählt; ein früherer enthielte Verbrauch vor dem Zeitraum.
+    Gibt True zurück, wenn die Lücke berechnet ist (Ergebnis in `gap_kwh`, `gap_split`, `gap_eur`).
+    """
+    reading = next((m for m in contract.meter_readings if m.date == start), None)
+    if reading is None or first_hour_meter is None:
+        _add_missing(result, KEY_COST, MISSING_STATISTICS_LATE)
+        return False
+    kwh = first_hour_meter - reading.value
+    if kwh < 0:
+        _add_missing(result, KEY_COST, MISSING_METER_READING_INCONSISTENT)
+        return False
+    result.gap_kwh = kwh
+    result.gap_eur, result.gap_split = _gap_cost(contract, start, first_hour, kwh)
+    return True
+
+
+def evaluate(contract: Contract, now: datetime, hours: Hours, forecast_kwh: float | None = None,
+             first_hour_meter: float | None = None, forecast_issue: str | None = None) -> Evaluation:
     """Rechnet den laufenden Abrechnungszeitraum zum Zeitpunkt `now`.
 
     `hours` enthält die Stundenwerte des Zählers (`change` der Langzeitstatistik); Stunden ab der laufenden Stunde
     zählen nicht. `forecast_kwh` ist der erwartete Verbrauch von `now` bis zum Zeitraumende (None: nicht vorhanden).
     Kosten „bisher“ umfassen die Stunden vor der laufenden Stunde, feste Kosten für die Tage vor heute und Einmalbeträge
     bis heute. Die Resttage (heute bis Zeitraumende) tragen die festen Kosten und den erwarteten Restverbrauch.
+
+    Beginnt die Statistik nach dem Zeitraumbeginn, füllt ein Zählerstand genau am Zeitraumbeginn die Lücke:
+    Verbrauch der Lücke = `first_hour_meter` (Zählerstand zu Beginn der ersten Statistikstunde) − Zählerstand.
+    `forecast_issue` ist ein Code, der den Prognose-Sensor als unbrauchbar kennzeichnet (landet in `missing` von
+    Saldo und deckendem Abschlag).
     """
     today = now.date()
     period = billing_period(contract.billing_start, contract.billing_months, today)
@@ -127,11 +183,20 @@ def evaluate(contract: Contract, now: datetime, hours: Hours, forecast_kwh: floa
     past = [(s, k) for s, k in hours if start_dt <= s < floor_now]
     result.consumed_kwh = sum(k for _, k in past)
     stats_ok = first_hour is not None and first_hour <= start_dt
-    _evaluate_cost(contract, result, today, past, first_hour, stats_ok)
+    if first_hour is None:
+        _add_missing(result, KEY_COST, MISSING_NO_STATISTICS)
+    elif not stats_ok:
+        stats_ok = _resolve_gap(contract, result, start, first_hour, first_hour_meter)
+    if result.gap_kwh is not None:
+        result.consumed_kwh += result.gap_kwh
+    _evaluate_cost(contract, result, today, past)
     _evaluate_advances(contract, result, today)
     _evaluate_remaining(contract, result, today, floor_now, end_dt, hours, first_hour, forecast_kwh)
     _evaluate_balance(contract, result, today)
     _evaluate_covering(contract, result, today, hours, first_hour, stats_ok)
+    if forecast_issue is not None:
+        for key in (KEY_BALANCE, KEY_COVERING):
+            _add_missing(result, key, forecast_issue)
     _flag_unassigned_fees(contract, result)
     return result
 
@@ -147,14 +212,11 @@ def _flag_unassigned_fees(contract: Contract, result: Evaluation) -> None:
         _add_missing(result, key, MISSING_FEE_BILLING_UNKNOWN)
 
 
-def _evaluate_cost(contract: Contract, result: Evaluation, today: date, past: Hours, first_hour: datetime | None,
-                   stats_ok: bool) -> None:
+def _evaluate_cost(contract: Contract, result: Evaluation, today: date, past: Hours) -> None:
     assert result.period_start is not None
-    if first_hour is None:
-        _add_missing(result, KEY_COST, MISSING_NO_STATISTICS)
-    elif not stats_ok:
-        _add_missing(result, KEY_COST, MISSING_STATISTICS_LATE)
     result.energy_eur = _energy_cost(contract, past)
+    if result.energy_eur is not None and result.gap_kwh is not None:
+        result.energy_eur = None if result.gap_eur is None else result.energy_eur + result.gap_eur
     result.fixed_eur = _fixed_cost(contract, result.period_start, today)
     result.separate_eur = _fixed_cost(contract, result.period_start, today, BILLED_BY_SEPARATE)
     result.unknown_eur = _fixed_cost(contract, result.period_start, today, BILLED_BY_UNKNOWN)

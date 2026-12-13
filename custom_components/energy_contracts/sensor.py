@@ -119,7 +119,8 @@ DESCRIPTIONS: tuple[ContractSensorDescription, ...] = (
                             "one_offs_eur": _round(r.evaluation.one_offs_eur),
                             "separate_eur": _round(r.evaluation.separate_eur),
                             "unknown_eur": _round(r.evaluation.unknown_eur),
-                            "consumed_kwh": _round(r.evaluation.consumed_kwh)},
+                            "consumed_kwh": _round(r.evaluation.consumed_kwh),
+                            "gap_kwh": _round(r.evaluation.gap_kwh), "gap_split": r.evaluation.gap_split},
         missing_fn=_missing("cost")),
     ContractSensorDescription(
         key="advances_paid", translation_key="advances_paid", device_class=SensorDeviceClass.MONETARY,

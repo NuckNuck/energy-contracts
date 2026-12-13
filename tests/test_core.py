@@ -365,5 +365,101 @@ class UnknownFeeTest(unittest.TestCase):
         self.assertAlmostEqual(r.unknown_eur, 0)
 
 
+class MeterGapTest(unittest.TestCase):
+    """Statistik beginnt nach dem Zeitraumbeginn: Ein Zählerstand am Zeitraumbeginn füllt die Lücke."""
+
+    FIRST = at("2026-11-01")
+
+    def hours(self):
+        return stats("2026-11-01", "2026-12-13") + hourly(at("2026-12-13"), NOW.replace(minute=0), 1.0)
+
+    def run_gap(self, c=None, first=None, reading_value=1000.0, first_meter=1500.0, forecast=None, hours=None):
+        c = c or contract(meter_readings=[{"date": "2026-10-09", "value": reading_value}])
+        hours = hours if hours is not None else self.hours()
+        if first is not None:
+            hours = [(s, k) for s, k in hours if s >= first]
+        return evaluate(c, NOW, hours, forecast, first_meter)
+
+    def test_single_price(self):
+        r = self.run_gap()
+        self.assertEqual(r.gap_kwh, 500)
+        self.assertEqual(r.gap_split, "single_price")
+        n = 42 * 24 + 10
+        self.assertAlmostEqual(r.consumed_kwh, 500 + n)
+        self.assertAlmostEqual(r.energy_eur, (500 + n) * 0.30)
+        self.assertIsNotNone(r.cost_eur)
+        self.assertNotIn("cost", r.missing)
+
+    def test_price_change_in_gap_is_time_proportional(self):
+        c = contract(prices=[price("2026-10-09", 30), price("2026-10-20", 40)],
+                     meter_readings=[{"date": "2026-10-09", "value": 1000.0}])
+        r = self.run_gap(c, first_meter=1230.0)
+        self.assertEqual(r.gap_split, "time_proportional")
+        # Lücke 09.10. bis 31.10. = 23 Tage: 11 Tage zu 0,30 und 12 Tage zu 0,40
+        gap_cost = 230 / 23 * (11 * 0.30 + 12 * 0.40)
+        n = 42 * 24 + 10
+        self.assertAlmostEqual(r.energy_eur, gap_cost + n * 0.40)
+
+    def test_gap_ending_mid_day_counts_partial_day(self):
+        c = contract(prices=[price("2026-10-09", 30), price("2026-10-10", 40)],
+                     meter_readings=[{"date": "2026-10-09", "value": 0.0}])
+        hours = [(h, 0.0) for h, _ in hourly(at("2026-10-10", 6), at("2026-10-10", 8))]
+        r = evaluate(c, datetime(2026, 10, 10, 8, 30), hours, None, 30.0)
+        self.assertEqual(r.gap_split, "time_proportional")
+        # 24 Stunden zu 0,30 und 6 Stunden zu 0,40, 30 kWh gleichmäßig auf 30 Stunden
+        self.assertAlmostEqual(r.energy_eur, 24 * 0.30 + 6 * 0.40)
+
+    def test_reading_before_period_start_does_not_count(self):
+        c = contract(meter_readings=[{"date": "2026-10-01", "value": 1000.0}])
+        r = self.run_gap(c)
+        self.assertIsNone(r.cost_eur)
+        self.assertIsNone(r.gap_kwh)
+        self.assertEqual(r.missing["cost"], ["statistics_start_after_period_start"])
+        self.assertEqual(r.missing["covering"], ["no_forecast_basis"])
+
+    def test_without_reading_stays_missing(self):
+        r = self.run_gap(contract())
+        self.assertEqual(r.missing["cost"], ["statistics_start_after_period_start"])
+
+    def test_without_meter_state_stays_missing(self):
+        r = self.run_gap(first_meter=None)
+        self.assertEqual(r.missing["cost"], ["statistics_start_after_period_start"])
+
+    def test_negative_gap_is_inconsistent(self):
+        r = self.run_gap(reading_value=2000.0)
+        self.assertIsNone(r.cost_eur)
+        self.assertIsNone(r.gap_kwh)
+        self.assertEqual(r.missing["cost"], ["meter_reading_inconsistent"])
+        self.assertEqual(r.missing["balance"], ["no_forecast_basis", "meter_reading_inconsistent"])
+
+    def test_gap_without_price_is_missing(self):
+        c = contract(prices=[price("2026-10-15")], meter_readings=[{"date": "2026-10-09", "value": 1000.0}])
+        r = self.run_gap(c)
+        self.assertIsNone(r.cost_eur)
+        self.assertIn("no_price", r.missing["cost"])
+
+    def test_gap_counts_for_following_calculations(self):
+        r = self.run_gap(forecast=2000.0)
+        n = 42 * 24 + 10
+        self.assertEqual(r.covering_basis, "forecast_sensor")
+        self.assertAlmostEqual(r.covering_kwh, 500 + n + 2000)
+        self.assertIsNotNone(r.balance_eur)
+
+    def test_zero_gap_is_valid(self):
+        r = self.run_gap(first_meter=1000.0)
+        self.assertEqual(r.gap_kwh, 0)
+        self.assertIsNotNone(r.cost_eur)
+
+    def test_forecast_issue_is_reported_not_silent(self):
+        r = evaluate(contract(), NOW, stats("2026-10-09", "2026-12-13"), None, None, "forecast_unit_unsupported")
+        self.assertEqual(r.missing["balance"], ["no_forecast_basis", "forecast_unit_unsupported"])
+        self.assertEqual(r.missing["covering"], ["no_forecast_basis", "forecast_unit_unsupported"])
+
+    def test_meter_readings_are_optional_in_data_and_sorted(self):
+        self.assertEqual(contract().meter_readings, ())
+        c = contract(meter_readings=[{"date": "2027-01-01", "value": 2.0}, {"date": "2026-10-09", "value": 1.0}])
+        self.assertEqual([m.value for m in c.meter_readings], [1.0, 2.0])
+
+
 if __name__ == "__main__":
     unittest.main()

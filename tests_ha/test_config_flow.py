@@ -46,6 +46,7 @@ async def test_add_contract_master_data_then_first_price(hass: HomeAssistant):
     assert data["billing_months"] == 12 and isinstance(data["billing_months"], int)
     assert data["prices"] == [FIRST_PRICE]
     assert data["fees"] == [] and data["advances"] == [] and data["one_offs"] == []
+    assert data["meter_readings"] == []
     await hass.async_block_till_done()
     assert len(entry.subentries) == 1
 
@@ -69,8 +70,8 @@ async def submit(hass: HomeAssistant, result, data: dict):
 async def test_reconfigure_menu_options(hass: HomeAssistant):
     entry = await setup_entry(hass)
     result = await start_reconfigure(hass, entry)
-    assert result["menu_options"] == ["master", "add_price", "add_fee", "add_advance", "add_one_off", "remove",
-                                      "done"]
+    assert result["menu_options"] == ["master", "add_price", "add_fee", "add_advance", "add_one_off",
+                                      "add_meter_reading", "remove", "done"]
 
 
 async def test_add_price_with_new_date_and_save(hass: HomeAssistant):
@@ -187,6 +188,26 @@ async def test_change_master_data_keeps_lists_and_energy_type(hass: HomeAssistan
     assert sub.data["prices"] == CONTRACT_DATA["prices"]
 
 
+async def test_meter_reading_added_removed_and_duplicate_rejected(hass: HomeAssistant):
+    entry = await setup_entry(hass)
+    result = await choose(hass, await start_reconfigure(hass, entry), "add_meter_reading")
+    result = await submit(hass, result, {"date": "2026-10-09", "value": 12345.6})
+    assert result["type"] is FlowResultType.MENU
+    result = await choose(hass, result, "add_meter_reading")
+    result = await submit(hass, result, {"date": "2026-10-09", "value": 1.0})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"date": "duplicate_valid_from"}
+    result = await submit(hass, result, {"date": "2027-10-09", "value": 20000.0})
+    result = await choose(hass, result, "remove")
+    options = result["data_schema"].schema["entry"].config["options"]
+    assert [o["value"] for o in options][-2:] == ["meter_readings:0", "meter_readings:1"]
+    assert options[-2]["label"] == "Meter reading 2026-10-09: 12345.6 kWh"
+    result = await submit(hass, result, {"entry": "meter_readings:1"})
+    result = await choose(hass, result, "done")
+    await hass.async_block_till_done()
+    assert entry.subentries["c1"].data["meter_readings"] == [{"date": "2026-10-09", "value": 12345.6}]
+
+
 def test_entry_labels_in_both_languages():
     price = CONTRACT_DATA["prices"][0]
     assert entry_label("prices", price, "de") == "Preis ab 2026-10-09: 30 ct/kWh, 10 €/Monat"
@@ -194,5 +215,7 @@ def test_entry_labels_in_both_languages():
         "Price from 2026-10-09: 30 €/kWh, 10 €/year"
     assert entry_label("fees", CONTRACT_DATA["fees"][0], "de") == "Gebühr meter ab 2026-10-09: 36.5 €/Jahr"
     assert entry_label("advances", CONTRACT_DATA["advances"][0], "en") == "Advance from 2026-11-01: 180 €"
+    assert entry_label("meter_readings", {"date": "2026-10-09", "value": 12345.6}, "de") == \
+        "Zählerstand 2026-10-09: 12345.6 kWh"
     assert entry_label("one_offs", {"date": "2027-10-09", "label": "Bonus", "amount": -50.0}, "de") == \
         "Einmalbetrag Bonus 2027-10-09: -50 €"

@@ -73,6 +73,7 @@
             "add_fee": "Gebühr hinzufügen",
             "add_advance": "Abschlag ab Stichtag hinzufügen",
             "add_one_off": "Einmalbetrag hinzufügen",
+            "add_meter_reading": "Zählerstand hinzufügen",
             "remove": "Eintrag entfernen",
             "done": "Speichern und schließen"
           }
@@ -158,6 +159,17 @@
             "date": "Tag, an dem der Betrag auf der Rechnung erscheint oder verbucht wird.",
             "label": "Name des Betrags, z. B. „Neukundenbonus“.",
             "amount": "Betrag in € brutto. Negativ ist eine Gutschrift, z. B. ein Bonus."
+          }
+        },
+        "add_meter_reading": {
+          "title": "Zählerstand hinzufügen",
+          "data": {
+            "date": "Datum",
+            "value": "Zählerstand"
+          },
+          "data_description": {
+            "date": "Tag, an dem der Zählerstand um 00:00 Uhr galt, z. B. der Beginn des Abrechnungszeitraums. Ein Stand genau am Beginn des laufenden Abrechnungszeitraums füllt die Lücke, wenn Home Assistant den Zähler erst später erfasst hat.",
+            "value": "Zählerstand in kWh, so wie er auf Rechnung, Vertragsbestätigung oder Ablesung steht. Der Zähler-Sensor muss dasselbe Zählwerk zeigen."
           }
         },
         "remove": {

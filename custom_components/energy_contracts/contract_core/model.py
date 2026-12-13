@@ -9,8 +9,8 @@ from typing import Any
 
 from .keys import (BILLED_BY, CONF_ADVANCE_DAY, CONF_ADVANCES, CONF_ADVANCES_PER_PERIOD, CONF_AMOUNT, CONF_BASE_FEE,
                    CONF_BASE_FEE_PERIOD, CONF_BILLED_BY, CONF_BILLING_MONTHS, CONF_BILLING_START, CONF_DATE,
-                   CONF_ENERGY_PRICE, CONF_ENERGY_PRICE_UNIT, CONF_FEES, CONF_LABEL, CONF_ONE_OFFS, CONF_PERIOD,
-                   CONF_PRICES, CONF_VALID_FROM, PERIOD_FACTORS, PRICE_UNIT_FACTORS)
+                   CONF_ENERGY_PRICE, CONF_ENERGY_PRICE_UNIT, CONF_FEES, CONF_LABEL, CONF_METER_READINGS, CONF_ONE_OFFS,
+                   CONF_PERIOD, CONF_PRICES, CONF_VALID_FROM, CONF_VALUE, PERIOD_FACTORS, PRICE_UNIT_FACTORS)
 
 
 def parse_date(value: Any) -> date:
@@ -72,6 +72,14 @@ class OneOff:
 
 
 @dataclass(frozen=True)
+class MeterReading:
+    """Zählerstand in kWh zu Beginn eines Tages (00:00), wie auf Rechnung, Vertragsbestätigung oder Ablesung."""
+
+    date: date
+    value: float
+
+
+@dataclass(frozen=True)
 class Contract:
     """Alle für die Rechnung nötigen Vertragsdaten; die Listen sind nach Stichtag sortiert."""
 
@@ -83,6 +91,7 @@ class Contract:
     fees: tuple[FeeEntry, ...]
     advances: tuple[AdvanceEntry, ...]
     one_offs: tuple[OneOff, ...]
+    meter_readings: tuple[MeterReading, ...] = ()
 
     @classmethod
     def from_data(cls, data: Mapping[str, Any]) -> Contract:
@@ -96,12 +105,15 @@ class Contract:
         advances = [AdvanceEntry(parse_date(a[CONF_VALID_FROM]), float(a[CONF_AMOUNT])) for a in data[CONF_ADVANCES]]
         one_offs = [OneOff(parse_date(o[CONF_DATE]), str(o[CONF_LABEL]), float(o[CONF_AMOUNT]))
                     for o in data[CONF_ONE_OFFS]]
+        readings = [MeterReading(parse_date(m[CONF_DATE]), float(m[CONF_VALUE]))
+                    for m in data.get(CONF_METER_READINGS, [])]
         return cls(parse_date(data[CONF_BILLING_START]), int(data[CONF_BILLING_MONTHS]),
                    int(data[CONF_ADVANCES_PER_PERIOD]), int(data[CONF_ADVANCE_DAY]),
                    tuple(sorted(prices, key=lambda e: e.valid_from)),
                    tuple(sorted(fees, key=lambda e: (e.valid_from, e.label))),
                    tuple(sorted(advances, key=lambda e: e.valid_from)),
-                   tuple(sorted(one_offs, key=lambda e: e.date)))
+                   tuple(sorted(one_offs, key=lambda e: e.date)),
+                   tuple(sorted(readings, key=lambda e: e.date)))
 
 
 def _checked(value: str, allowed: Any) -> str:

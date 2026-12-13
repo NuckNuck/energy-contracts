@@ -88,7 +88,7 @@ async def test_costs_paid_advances_and_balance_with_previous_year(hass: HomeAssi
 
 async def test_forecast_sensor_gives_balance_and_covering_advance(hass: HomeAssistant):
     await import_meter(hass, datetime(2026, 10, 8, tzinfo=BERLIN), datetime(2026, 12, 13, 11, tzinfo=BERLIN), 1.0)
-    hass.states.async_set("sensor.test_forecast", "3000")
+    hass.states.async_set("sensor.test_forecast", "3000", {"unit_of_measurement": "kWh"})
     await setup_entry(hass, [subentry(CONTRACT_DATA | {"forecast_sensor": "sensor.test_forecast"})])
     balance = state_of(hass, "balance_forecast")
     assert balance.attributes["basis"] == "forecast_sensor"
@@ -153,7 +153,7 @@ async def test_each_contract_is_a_device(hass: HomeAssistant):
 
 async def test_unknown_fee_flagged_on_balance_and_covering_but_state_computed(hass: HomeAssistant):
     await import_meter(hass, datetime(2026, 10, 8, tzinfo=BERLIN), datetime(2026, 12, 13, 11, tzinfo=BERLIN), 1.0)
-    hass.states.async_set("sensor.test_forecast", "3000")
+    hass.states.async_set("sensor.test_forecast", "3000", {"unit_of_measurement": "kWh"})
     fees = [{"valid_from": "2026-10-09", "label": "meter", "amount": 73.0, "period": "year", "billed_by": "unknown"}]
     await setup_entry(hass, [subentry(CONTRACT_DATA | {"fees": fees, "forecast_sensor": "sensor.test_forecast"})])
     balance = state_of(hass, "balance_forecast")
@@ -170,3 +170,58 @@ async def test_unknown_fee_flagged_on_balance_and_covering_but_state_computed(ha
     assert fixed.attributes["unknown_eur_year"] == 73
     assert fixed.attributes["by_supplier_eur_year"] == 120
     assert state_of(hass, "energy_price").attributes["price_schedule"][0]["fixed_eur_year"] == 193
+
+
+async def test_gap_before_statistics_is_filled_from_meter_reading(hass: HomeAssistant):
+    # Statistik beginnt am 01.11. bei Zählerstand 1000; Zählerstand zum Zeitraumbeginn laut Rechnung: 700
+    await import_meter(hass, datetime(2026, 11, 1, tzinfo=BERLIN), datetime(2026, 12, 13, 11, tzinfo=BERLIN), 1.0,
+                       state_offset=1000.0)
+    data = CONTRACT_DATA | {"meter_readings": [{"date": "2026-10-09", "value": 700.0}]}
+    await setup_entry(hass, [subentry(data)])
+    cost = state_of(hass, "cost_billing_period")
+    assert cost.state != STATE_UNKNOWN
+    assert cost.attributes["gap_kwh"] == 300
+    assert cost.attributes["gap_split"] == "single_price"
+    rows_after_first = 42 * 24 + 10 - 1  # erste Zeile der Statistik hat keinen Verbrauch (change 0)
+    assert cost.attributes["consumed_kwh"] == 300 + rows_after_first
+    assert cost.attributes["energy_eur"] == round((300 + rows_after_first) * 0.30, 2)
+
+
+async def test_statistics_gap_without_reading_stays_unknown(hass: HomeAssistant):
+    await import_meter(hass, datetime(2026, 11, 1, tzinfo=BERLIN), datetime(2026, 12, 13, 11, tzinfo=BERLIN), 1.0)
+    await setup_entry(hass)
+    cost = state_of(hass, "cost_billing_period")
+    assert cost.state == STATE_UNKNOWN
+    assert cost.attributes["missing"] == ["statistics_start_after_period_start"]
+
+
+async def test_inconsistent_meter_reading_is_reported(hass: HomeAssistant):
+    await import_meter(hass, datetime(2026, 11, 1, tzinfo=BERLIN), datetime(2026, 12, 13, 11, tzinfo=BERLIN), 1.0,
+                       state_offset=1000.0)
+    data = CONTRACT_DATA | {"meter_readings": [{"date": "2026-10-09", "value": 5000.0}]}
+    await setup_entry(hass, [subentry(data)])
+    cost = state_of(hass, "cost_billing_period")
+    assert cost.state == STATE_UNKNOWN
+    assert cost.attributes["missing"] == ["meter_reading_inconsistent"]
+
+
+@pytest.mark.parametrize(("value", "unit"), [("3000", "kWh"), ("3000000", "Wh"), ("3", "MWh")])
+async def test_forecast_sensor_units_are_converted(hass: HomeAssistant, value, unit):
+    await import_meter(hass, datetime(2026, 10, 8, tzinfo=BERLIN), datetime(2026, 12, 13, 11, tzinfo=BERLIN), 1.0)
+    hass.states.async_set("sensor.test_forecast", value, {"unit_of_measurement": unit})
+    await setup_entry(hass, [subentry(CONTRACT_DATA | {"forecast_sensor": "sensor.test_forecast"})])
+    balance = state_of(hass, "balance_forecast")
+    assert balance.attributes["basis"] == "forecast_sensor"
+    assert balance.attributes["remaining_kwh"] == 3000
+    assert "missing" not in balance.attributes
+
+
+@pytest.mark.parametrize("attributes", [{"unit_of_measurement": "GWh"}, {}])
+async def test_forecast_sensor_with_unsupported_unit_is_reported(hass: HomeAssistant, attributes):
+    await import_meter(hass, datetime(2026, 10, 8, tzinfo=BERLIN), datetime(2026, 12, 13, 11, tzinfo=BERLIN), 1.0)
+    hass.states.async_set("sensor.test_forecast", "3", attributes)
+    await setup_entry(hass, [subentry(CONTRACT_DATA | {"forecast_sensor": "sensor.test_forecast"})])
+    for key in ("balance_forecast", "covering_advance"):
+        state = state_of(hass, key)
+        assert state.state == STATE_UNKNOWN
+        assert state.attributes["missing"] == ["no_forecast_basis", "forecast_unit_unsupported"]

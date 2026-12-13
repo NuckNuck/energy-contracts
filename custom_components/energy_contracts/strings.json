@@ -73,6 +73,7 @@
             "add_fee": "Add fee",
             "add_advance": "Add advance from a date",
             "add_one_off": "Add one-off amount",
+            "add_meter_reading": "Add meter reading",
             "remove": "Remove entry",
             "done": "Save and close"
           }
@@ -158,6 +159,17 @@
             "date": "Day the amount appears on the bill or is booked.",
             "label": "Name of the amount, e.g. \"new customer bonus\".",
             "amount": "Gross amount in €. Negative is a credit, e.g. a bonus."
+          }
+        },
+        "add_meter_reading": {
+          "title": "Add meter reading",
+          "data": {
+            "date": "Date",
+            "value": "Meter reading"
+          },
+          "data_description": {
+            "date": "Day on which the meter reading applied at 00:00, e.g. the start of the billing period. A reading exactly at the start of the current billing period fills the gap if Home Assistant started recording the meter later.",
+            "value": "Meter reading in kWh as printed on the bill, contract confirmation or reading. The meter sensor must show the same register."
           }
         },
         "remove": {

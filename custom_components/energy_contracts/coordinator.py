@@ -10,6 +10,7 @@ from typing import Any
 
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -17,9 +18,13 @@ from homeassistant.util import dt as dt_util
 
 from .const import UPDATE_INTERVAL_HOURS
 from .contract_core import Contract, Evaluation, add_months, billing_period, evaluate
+from .contract_core.evaluation import MISSING_FORECAST_UNIT
 from .contract_core.keys import CONF_FORECAST_SENSOR, CONF_METER
 
 _LOGGER = logging.getLogger(__name__)
+
+# Einheiten des Prognose-Sensors → Faktor auf kWh
+FORECAST_UNIT_FACTORS = {"kWh": 1.0, "Wh": 0.001, "MWh": 1000.0}
 
 
 @dataclass(frozen=True)
@@ -47,36 +52,55 @@ class ContractCoordinator(DataUpdateCoordinator[ContractResult]):
         except (KeyError, ValueError, TypeError) as err:
             raise UpdateFailed(f"Vertragsdaten unlesbar: {err!r}") from err
         now = dt_util.now().replace(tzinfo=None)
-        hours = await self._async_hours(contract, now)
-        result = evaluate(contract, now, hours, self._forecast_kwh(data))
+        hours, first_hour_meter = await self._async_hours(contract, now)
+        forecast_kwh, forecast_issue = self._forecast(data)
+        result = evaluate(contract, now, hours, forecast_kwh, first_hour_meter, forecast_issue)
         return ContractResult(contract, result, now, data)
 
-    async def _async_hours(self, contract: Contract, now: datetime) -> list[tuple[datetime, float]]:
-        """Stundenwerte des Zählers (kWh) ab einem Tag vor dem frühesten benötigten Zeitpunkt bis jetzt."""
+    async def _async_hours(self, contract: Contract,
+                           now: datetime) -> tuple[list[tuple[datetime, float]], float | None]:
+        """Stundenwerte des Zählers (kWh) ab einem Tag vor dem frühesten benötigten Zeitpunkt bis jetzt.
+
+        Dazu der Zählerstand zu Beginn der ersten Statistikstunde: `state` ist der Zählerstand am Ende der Stunde,
+        `change` der Verbrauch der Stunde, also ist `state − change` der Stand zu Stundenbeginn. Fehlt `change` (erste
+        Zeile der Statistik), zählt die Stunde als 0 kWh; die Summe aus Lücke und Stundenwerten bleibt dieselbe.
+        """
         period = billing_period(contract.billing_start, contract.billing_months, now.date())
         if period is None:
-            return []
+            return [], None
         start = add_months(period[0], -max(12, contract.billing_months)) - timedelta(days=1)
         zone = dt_util.get_default_time_zone()
         start_utc = datetime.combine(start, time(), tzinfo=zone)
         meter = self.subentry.data[CONF_METER]
-        rows = await get_instance(self.hass).async_add_executor_job(
-            statistics_during_period, self.hass, start_utc, None, {meter}, "hour", {"energy": "kWh"}, {"change"})
+        rows = (await get_instance(self.hass).async_add_executor_job(
+            statistics_during_period, self.hass, start_utc, None, {meter}, "hour", {"energy": "kWh"},
+            {"change", "state"})).get(meter, [])
         hours = []
-        for row in rows.get(meter, []):
-            change = row.get("change")
-            if change is None:
-                continue
-            local = dt_util.as_local(dt_util.utc_from_timestamp(row["start"])).replace(tzinfo=None)
-            hours.append((local, float(change)))
-        return sorted(hours)
+        for row in rows:
+            if (change := row.get("change")) is not None:
+                local = dt_util.as_local(dt_util.utc_from_timestamp(row["start"])).replace(tzinfo=None)
+                hours.append((local, float(change)))
+        first_hour_meter = None
+        if rows and rows[0].get("state") is not None:
+            first_hour_meter = float(rows[0]["state"]) - float(rows[0].get("change") or 0.0)
+        return sorted(hours), first_hour_meter
 
-    def _forecast_kwh(self, data: dict[str, Any]) -> float | None:
+    def _forecast(self, data: dict[str, Any]) -> tuple[float | None, str | None]:
+        """Erwarteter Restverbrauch in kWh und ein Code, wenn der Sensor wegen seiner Einheit nicht nutzbar ist.
+
+        Unbrauchbare Zustände (nicht vorhanden, nicht numerisch, negativ) werden ohne Code übergangen: Dann ist
+        der Sensor nicht verfügbar. Eine fremde oder fehlende Einheit dagegen wird gemeldet.
+        """
         entity_id = data.get(CONF_FORECAST_SENSOR)
         if not entity_id or (state := self.hass.states.get(entity_id)) is None:
-            return None
+            return None, None
         try:
             value = float(state.state)
         except ValueError:
-            return None
-        return value if math.isfinite(value) and value >= 0 else None
+            return None, None
+        if not math.isfinite(value) or value < 0:
+            return None, None
+        factor = FORECAST_UNIT_FACTORS.get(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT))
+        if factor is None:
+            return None, MISSING_FORECAST_UNIT
+        return value * factor, None

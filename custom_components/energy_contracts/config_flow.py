@@ -2,7 +2,7 @@
 
 Die Integration selbst hat keine Einstellungen. Jeder Vertrag ist ein Untereintrag (`contract`): „Vertrag hinzufügen“
 fragt Stammdaten und den ersten Preis ab. „Neu konfigurieren“ öffnet ein Menü, mit dem Stammdaten geändert und
-Preise, Gebühren, Abschläge und Einmalbeträge mit Stichtag ergänzt oder entfernt werden. Änderungen gelten erst mit
+Preise, Gebühren, Abschläge, Einmalbeträge und Zählerstände ergänzt oder entfernt werden. Änderungen gelten erst mit
 „Speichern und schließen“.
 """
 
@@ -22,19 +22,21 @@ from .contract_core.keys import (BILLED_BY, BILLED_BY_SUPPLIER, CONF_ADVANCE_DAY
                                  CONF_ADVANCES_PER_PERIOD, CONF_AMOUNT, CONF_BASE_FEE, CONF_BASE_FEE_PERIOD,
                                  CONF_BILLED_BY, CONF_BILLING_MONTHS, CONF_BILLING_START, CONF_DATE,
                                  CONF_ENERGY_PRICE, CONF_ENERGY_PRICE_UNIT, CONF_ENERGY_TYPE, CONF_FEES,
-                                 CONF_FORECAST_SENSOR, CONF_LABEL, CONF_METER, CONF_NAME, CONF_ONE_OFFS, CONF_PERIOD,
+                                 CONF_FORECAST_SENSOR, CONF_LABEL, CONF_METER, CONF_METER_READINGS, CONF_NAME, CONF_ONE_OFFS, CONF_PERIOD,
                                  CONF_PRICE_GUARANTEE_UNTIL, CONF_PRICES, CONF_SUPPLIER, CONF_VALID_FROM,
-                                 ENERGY_ELECTRICITY, PERIOD_MONTH, PERIOD_YEAR, UNIT_CT_PER_KWH, UNIT_EUR_PER_KWH)
+                                 CONF_VALUE, ENERGY_ELECTRICITY, PERIOD_MONTH, PERIOD_YEAR, UNIT_CT_PER_KWH, UNIT_EUR_PER_KWH)
 
 SELECTABLE_ENERGY_TYPES = [ENERGY_ELECTRICITY]
-LIST_KEYS = (CONF_PRICES, CONF_FEES, CONF_ADVANCES, CONF_ONE_OFFS)
+LIST_KEYS = (CONF_PRICES, CONF_FEES, CONF_ADVANCES, CONF_ONE_OFFS, CONF_METER_READINGS)
 MASTER_KEYS = (CONF_NAME, CONF_ENERGY_TYPE, CONF_METER, CONF_SUPPLIER, CONF_BILLING_START, CONF_BILLING_MONTHS,
                CONF_ADVANCES_PER_PERIOD, CONF_ADVANCE_DAY, CONF_PRICE_GUARANTEE_UNTIL, CONF_FORECAST_SENSOR)
 
 # Titel der Listeneinträge im Auswahlmenü „Eintrag entfernen“; Übersetzungen für Beschriftungen gibt es dort nicht.
 KIND_LABELS = {
-    "de": {CONF_PRICES: "Preis", CONF_FEES: "Gebühr", CONF_ADVANCES: "Abschlag", CONF_ONE_OFFS: "Einmalbetrag"},
-    "en": {CONF_PRICES: "Price", CONF_FEES: "Fee", CONF_ADVANCES: "Advance", CONF_ONE_OFFS: "One-off"},
+    "de": {CONF_PRICES: "Preis", CONF_FEES: "Gebühr", CONF_ADVANCES: "Abschlag", CONF_ONE_OFFS: "Einmalbetrag",
+           CONF_METER_READINGS: "Zählerstand"},
+    "en": {CONF_PRICES: "Price", CONF_FEES: "Fee", CONF_ADVANCES: "Advance", CONF_ONE_OFFS: "One-off",
+           CONF_METER_READINGS: "Meter reading"},
 }
 FROM_WORD = {"de": "ab", "en": "from"}
 
@@ -105,6 +107,10 @@ ADVANCE_SCHEMA = vol.Schema({
     vol.Required(CONF_VALID_FROM): selector.DateSelector(),
     vol.Required(CONF_AMOUNT): _number(),
 })
+METER_READING_SCHEMA = vol.Schema({
+    vol.Required(CONF_DATE): selector.DateSelector(),
+    vol.Required(CONF_VALUE): _number(),
+})
 ONE_OFF_SCHEMA = vol.Schema({
     vol.Required(CONF_DATE): selector.DateSelector(),
     vol.Required(CONF_LABEL): selector.TextSelector(),
@@ -121,7 +127,7 @@ def _master_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
 
 def _entry_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
     entry = dict(user_input)
-    for key in (CONF_ENERGY_PRICE, CONF_BASE_FEE, CONF_AMOUNT):
+    for key in (CONF_ENERGY_PRICE, CONF_BASE_FEE, CONF_AMOUNT, CONF_VALUE):
         if key in entry:
             entry[key] = float(entry[key])
     return entry
@@ -144,6 +150,8 @@ def entry_label(kind: str, entry: dict[str, Any], language: str) -> str:
                 f"€/{PERIOD_WORDS[lang][entry[CONF_PERIOD]]}")
     if kind == CONF_ADVANCES:
         return f"{head} {since}: {entry[CONF_AMOUNT]:g} €"
+    if kind == CONF_METER_READINGS:
+        return f"{head} {entry[CONF_DATE]}: {entry[CONF_VALUE]:g} kWh"
     return f"{head} {entry[CONF_LABEL]} {entry[CONF_DATE]}: {entry[CONF_AMOUNT]:g} €"
 
 
@@ -182,7 +190,8 @@ class ContractSubentryFlow(ConfigSubentryFlow):
     async def async_step_first_price(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         if user_input is not None:
             data = self._data | {CONF_PRICES: [_entry_from_input(user_input)], CONF_FEES: [], CONF_ADVANCES: [],
-                                 CONF_ONE_OFFS: []}
+                                 CONF_ONE_OFFS: [],
+                                 CONF_METER_READINGS: []}
             return self.async_create_entry(title=data[CONF_NAME], data=data)
         return self.async_show_form(step_id="first_price",
                                     data_schema=price_schema(self._data.get(CONF_BILLING_START)))
@@ -191,9 +200,10 @@ class ContractSubentryFlow(ConfigSubentryFlow):
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         if not self._data:
-            self._data = deepcopy(dict(self._get_reconfigure_subentry().data))
+            # Listen, die ältere Verträge noch nicht haben (z. B. Zählerstände), beginnen leer.
+            self._data = {key: [] for key in LIST_KEYS} | deepcopy(dict(self._get_reconfigure_subentry().data))
         return self.async_show_menu(step_id="reconfigure", menu_options=[
-            "master", "add_price", "add_fee", "add_advance", "add_one_off", "remove", "done"])
+            "master", "add_price", "add_fee", "add_advance", "add_one_off", "add_meter_reading", "remove", "done"])
 
     async def async_step_done(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         return self.async_update_and_abort(self._get_entry(), self._get_reconfigure_subentry(),
@@ -218,14 +228,18 @@ class ContractSubentryFlow(ConfigSubentryFlow):
     async def async_step_add_one_off(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         return await self._add_entry("add_one_off", CONF_ONE_OFFS, ONE_OFF_SCHEMA, user_input, None)
 
+    async def async_step_add_meter_reading(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._add_entry("add_meter_reading", CONF_METER_READINGS, METER_READING_SCHEMA, user_input,
+                                     (CONF_DATE,), CONF_DATE)
+
     async def _add_entry(self, step_id: str, list_key: str, schema: vol.Schema, user_input: dict[str, Any] | None,
-                         unique_on: tuple[str, ...] | None) -> SubentryFlowResult:
+                         unique_on: tuple[str, ...] | None, error_field: str = CONF_VALID_FROM) -> SubentryFlowResult:
         """Eintrag anhängen. Gleicher Schlüssel (`unique_on`) wie ein vorhandener Eintrag wird nie überschrieben."""
         errors: dict[str, str] = {}
         if user_input is not None:
             entry = _entry_from_input(user_input)
             if unique_on and any(all(old[k] == entry[k] for k in unique_on) for old in self._data[list_key]):
-                errors[CONF_VALID_FROM] = "duplicate_valid_from"
+                errors[error_field] = "duplicate_valid_from"
             else:
                 self._data[list_key] = [*self._data[list_key], entry]
                 return await self.async_step_reconfigure()

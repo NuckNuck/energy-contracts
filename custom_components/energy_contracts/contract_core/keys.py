@@ -16,6 +16,8 @@ CONF_PRICES = "prices"
 CONF_FEES = "fees"
 CONF_ADVANCES = "advances"
 CONF_ONE_OFFS = "one_offs"
+CONF_METER_READINGS = "meter_readings"
+CONF_VALUE = "value"
 
 CONF_VALID_FROM = "valid_from"
 CONF_DATE = "date"
@@ -52,4 +54,7 @@ BASIS_PREVIOUS_YEAR = "previous_year"
 BASIS_PREVIOUS_PERIOD = "previous_period"
 
 # Ein Jahr hat für die tagesanteilige Umrechnung fester Beträge 365 Tage.
+GAP_SINGLE_PRICE = "single_price"
+GAP_TIME_PROPORTIONAL = "time_proportional"
+
 DAYS_PER_YEAR = 365

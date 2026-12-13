@@ -21,3 +21,8 @@ Erste Entwicklungsversion (Issue #1), nur Strom.
   Saldo und deckendem Abschlag; beide nennen den Betrag (`unassigned_fees_eur`) und den Code `fee_billing_unknown`.
 - Der Sensor „Arbeitspreis“ ist die Schnittstelle für andere Integrationen (`energy_type`, `price_schedule`,
   `fixed_eur_year`).
+- Zählerstände mit Datum: Beginnt die Statistik des Zählers nach dem Zeitraumbeginn, füllt ein Zählerstand genau am
+  Zeitraumbeginn die Lücke (Attribute `gap_kwh`, `gap_split`); ein widersprüchlicher Stand meldet
+  `meter_reading_inconsistent`.
+- Der Prognose-Sensor darf in kWh, Wh oder MWh messen; andere Einheiten werden ignoriert und mit
+  `forecast_unit_unsupported` gemeldet.
