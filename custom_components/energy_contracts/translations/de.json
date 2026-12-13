@@ -1,0 +1,247 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Energieverträge",
+        "description": "Hält Preise, Abschläge und Abrechnungszeitraum der eigenen Energieverträge und berechnet Kosten, Saldo und einen deckenden Abschlag. Die Verträge werden danach als Einträge unter dieser Integration angelegt."
+      }
+    },
+    "abort": {
+      "already_configured": "Die Integration ist bereits eingerichtet."
+    }
+  },
+  "config_subentries": {
+    "contract": {
+      "initiate_flow": {
+        "user": "Vertrag hinzufügen",
+        "reconfigure": "Vertrag bearbeiten"
+      },
+      "entry_type": "Vertrag",
+      "step": {
+        "user": {
+          "title": "Vertrag: Stammdaten",
+          "description": "Grunddaten des Vertrags. Im nächsten Schritt folgt der erste Preis.",
+          "data": {
+            "name": "Name",
+            "energy_type": "Energieart",
+            "meter": "Zähler",
+            "supplier": "Lieferant",
+            "billing_start": "Beginn des Abrechnungszeitraums",
+            "billing_months": "Länge des Abrechnungszeitraums",
+            "advances_per_period": "Abschläge je Abrechnungszeitraum",
+            "advance_day": "Fälligkeitstag der Abschläge",
+            "price_guarantee_until": "Preisgarantie bis",
+            "forecast_sensor": "Prognose-Sensor"
+          },
+          "data_description": {
+            "name": "Anzeigename des Vertrags, z. B. „Haushaltsstrom“. Wird der Name des Geräts.",
+            "energy_type": "Art der Energie des Vertrags. Derzeit ist nur Strom möglich.",
+            "meter": "Sensor mit dem Zählerstand dieses Vertrags in kWh (Gesamtzähler mit Langzeitstatistik). Aus seinem Verlauf werden die Kosten je Stunde berechnet.",
+            "supplier": "Name des Lieferanten, nur zur Anzeige.",
+            "billing_start": "Erster Tag des laufenden Abrechnungszeitraums: Lieferbeginn oder Tag nach der letzten Abrechnung (steht auf der Rechnung). Die folgenden Zeiträume ergeben sich automatisch.",
+            "billing_months": "Monate zwischen zwei Abrechnungen, höchstens 12. Steht im Vertrag, meist 12.",
+            "advances_per_period": "Anzahl der Abschläge je Abrechnungszeitraum, meist 12, bei manchen Lieferanten 11.",
+            "advance_day": "Tag im Monat (1 bis 28), an dem der Abschlag fällig ist.",
+            "price_guarantee_until": "Ende der Preisgarantie, nur als Hinweis. Leer lassen, wenn es keine gibt.",
+            "forecast_sensor": "Optional: Sensor, dessen Zustand den erwarteten Verbrauch in kWh vom jetzigen Zeitpunkt bis zum Ende des Abrechnungszeitraums angibt. Damit wird der erwartete Saldo berechnet; ohne ihn dient der Verbrauch des Vorjahres."
+          }
+        },
+        "first_price": {
+          "title": "Vertrag: erster Preis",
+          "description": "Der Preis, der aktuell gilt. Spätere Preisänderungen werden über „Neu konfigurieren“ mit ihrem Stichtag ergänzt.",
+          "data": {
+            "valid_from": "Gültig ab",
+            "energy_price": "Arbeitspreis",
+            "energy_price_unit": "Einheit des Arbeitspreises",
+            "base_fee": "Grundpreis",
+            "base_fee_period": "Zeitraum des Grundpreises"
+          },
+          "data_description": {
+            "valid_from": "Erster Tag, an dem dieser Preis gilt. Er gilt bis zum nächsten Eintrag.",
+            "energy_price": "Preis je kWh brutto (mit Steuern und Abgaben), so wie im Vertrag angegeben.",
+            "energy_price_unit": "Einheit, in der der Arbeitspreis im Vertrag steht, meist ct/kWh.",
+            "base_fee": "Fester Preis unabhängig vom Verbrauch, brutto, so wie im Vertrag angegeben. 0, wenn es keinen gibt.",
+            "base_fee_period": "Zeitraum, auf den sich der Grundpreis bezieht, meist Monat."
+          }
+        },
+        "reconfigure": {
+          "title": "Vertrag pflegen",
+          "description": "Änderungen gelten erst mit „Speichern und schließen“.",
+          "menu_options": {
+            "master": "Stammdaten ändern",
+            "add_price": "Preis ab Stichtag hinzufügen",
+            "add_fee": "Gebühr hinzufügen",
+            "add_advance": "Abschlag ab Stichtag hinzufügen",
+            "add_one_off": "Einmalbetrag hinzufügen",
+            "add_meter_reading": "Zählerstand hinzufügen",
+            "remove": "Eintrag entfernen",
+            "done": "Speichern und schließen"
+          }
+        },
+        "master": {
+          "title": "Stammdaten ändern",
+          "data": {
+            "name": "Name",
+            "meter": "Zähler",
+            "supplier": "Lieferant",
+            "billing_start": "Beginn des Abrechnungszeitraums",
+            "billing_months": "Länge des Abrechnungszeitraums",
+            "advances_per_period": "Abschläge je Abrechnungszeitraum",
+            "advance_day": "Fälligkeitstag der Abschläge",
+            "price_guarantee_until": "Preisgarantie bis",
+            "forecast_sensor": "Prognose-Sensor"
+          },
+          "data_description": {
+            "name": "Anzeigename des Vertrags, z. B. „Haushaltsstrom“. Wird der Name des Geräts.",
+            "meter": "Sensor mit dem Zählerstand dieses Vertrags in kWh (Gesamtzähler mit Langzeitstatistik). Aus seinem Verlauf werden die Kosten je Stunde berechnet.",
+            "supplier": "Name des Lieferanten, nur zur Anzeige.",
+            "billing_start": "Erster Tag des laufenden Abrechnungszeitraums: Lieferbeginn oder Tag nach der letzten Abrechnung (steht auf der Rechnung). Die folgenden Zeiträume ergeben sich automatisch.",
+            "billing_months": "Monate zwischen zwei Abrechnungen, höchstens 12. Steht im Vertrag, meist 12.",
+            "advances_per_period": "Anzahl der Abschläge je Abrechnungszeitraum, meist 12, bei manchen Lieferanten 11.",
+            "advance_day": "Tag im Monat (1 bis 28), an dem der Abschlag fällig ist.",
+            "price_guarantee_until": "Ende der Preisgarantie, nur als Hinweis. Leer lassen, wenn es keine gibt.",
+            "forecast_sensor": "Optional: Sensor, dessen Zustand den erwarteten Verbrauch in kWh vom jetzigen Zeitpunkt bis zum Ende des Abrechnungszeitraums angibt. Damit wird der erwartete Saldo berechnet; ohne ihn dient der Verbrauch des Vorjahres."
+          }
+        },
+        "add_price": {
+          "title": "Preis ab Stichtag",
+          "data": {
+            "valid_from": "Gültig ab",
+            "energy_price": "Arbeitspreis",
+            "energy_price_unit": "Einheit des Arbeitspreises",
+            "base_fee": "Grundpreis",
+            "base_fee_period": "Zeitraum des Grundpreises"
+          },
+          "data_description": {
+            "valid_from": "Erster Tag, an dem dieser Preis gilt. Er gilt bis zum nächsten Eintrag.",
+            "energy_price": "Preis je kWh brutto (mit Steuern und Abgaben), so wie im Vertrag angegeben.",
+            "energy_price_unit": "Einheit, in der der Arbeitspreis im Vertrag steht, meist ct/kWh.",
+            "base_fee": "Fester Preis unabhängig vom Verbrauch, brutto, so wie im Vertrag angegeben. 0, wenn es keinen gibt.",
+            "base_fee_period": "Zeitraum, auf den sich der Grundpreis bezieht, meist Monat."
+          }
+        },
+        "add_fee": {
+          "title": "Gebühr hinzufügen",
+          "data": {
+            "valid_from": "Gültig ab",
+            "label": "Bezeichnung",
+            "amount": "Betrag",
+            "period": "Zeitraum des Betrags",
+            "billed_by": "Abgerechnet über"
+          },
+          "data_description": {
+            "valid_from": "Erster Tag, an dem dieser Betrag gilt. Er gilt bis zum nächsten Eintrag mit gleicher Bezeichnung.",
+            "label": "Name der Gebühr, z. B. „Messstellenentgelt“. Ein neuer Eintrag mit gleicher Bezeichnung löst den alten ab.",
+            "amount": "Betrag brutto. 0 beendet die Gebühr, ein negativer Betrag ist eine Gutschrift (z. B. pauschale Netzentgelt-Reduzierung nach § 14a EnWG Modul 1).",
+            "period": "Zeitraum, auf den sich der Betrag bezieht.",
+            "billed_by": "„Lieferant“: steht auf der Rechnung des Lieferanten und zählt zu Saldo und Abschlag. „Separat“: eigene Rechnung, z. B. vom Messstellenbetreiber; zählt zu den Kosten, nicht zum Saldo. „Unbekannt“: noch nicht geklärt; zählt zu den Kosten, nicht zu Saldo und deckendem Abschlag, beide Sensoren nennen den Betrag (`unassigned_fees_eur`) und den Code `fee_billing_unknown`."
+          }
+        },
+        "add_advance": {
+          "title": "Abschlag ab Stichtag",
+          "data": {
+            "valid_from": "Gültig ab",
+            "amount": "Abschlag"
+          },
+          "data_description": {
+            "valid_from": "Erster Tag, an dem dieser Abschlag gilt. Fälligkeiten ab diesem Tag nutzen ihn bis zum nächsten Eintrag.",
+            "amount": "Betrag je Abschlag in €, laut Abschlagsplan des Lieferanten."
+          }
+        },
+        "add_one_off": {
+          "title": "Einmalbetrag hinzufügen",
+          "data": {
+            "date": "Datum",
+            "label": "Bezeichnung",
+            "amount": "Betrag"
+          },
+          "data_description": {
+            "date": "Tag, an dem der Betrag auf der Rechnung erscheint oder verbucht wird.",
+            "label": "Name des Betrags, z. B. „Neukundenbonus“.",
+            "amount": "Betrag in € brutto. Negativ ist eine Gutschrift, z. B. ein Bonus."
+          }
+        },
+        "add_meter_reading": {
+          "title": "Zählerstand hinzufügen",
+          "data": {
+            "date": "Datum",
+            "value": "Zählerstand"
+          },
+          "data_description": {
+            "date": "Tag, an dem der Zählerstand um 00:00 Uhr galt, z. B. der Beginn des Abrechnungszeitraums. Ein Stand genau am Beginn des laufenden Abrechnungszeitraums füllt die Lücke, wenn Home Assistant den Zähler erst später erfasst hat.",
+            "value": "Zählerstand in kWh, so wie er auf Rechnung, Vertragsbestätigung oder Ablesung steht. Der Zähler-Sensor muss dasselbe Zählwerk zeigen."
+          }
+        },
+        "remove": {
+          "title": "Eintrag entfernen",
+          "data": {
+            "entry": "Eintrag"
+          },
+          "data_description": {
+            "entry": "Der gewählte Eintrag wird beim Speichern gelöscht."
+          }
+        }
+      },
+      "error": {
+        "duplicate_valid_from": "Für diesen Stichtag gibt es schon einen Eintrag. Anderen Stichtag wählen oder den vorhandenen Eintrag zuerst entfernen."
+      },
+      "abort": {
+        "reconfigure_successful": "Der Vertrag wurde gespeichert."
+      }
+    }
+  },
+  "selector": {
+    "energy_type": {
+      "options": {
+        "electricity": "Strom",
+        "natural_gas": "Erdgas",
+        "heating_oil": "Heizöl",
+        "wood_pellets": "Holzpellets"
+      }
+    },
+    "price_unit": {
+      "options": {
+        "ct_per_kwh": "ct/kWh",
+        "eur_per_kwh": "€/kWh"
+      }
+    },
+    "period": {
+      "options": {
+        "month": "pro Monat",
+        "year": "pro Jahr"
+      }
+    },
+    "billed_by": {
+      "options": {
+        "supplier": "Lieferant",
+        "separate": "Separat",
+        "unknown": "Unbekannt (nicht im Saldo)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "energy_price": {
+        "name": "Arbeitspreis"
+      },
+      "fixed_costs": {
+        "name": "Feste Kosten"
+      },
+      "advance": {
+        "name": "Abschlag"
+      },
+      "cost_billing_period": {
+        "name": "Kosten im Abrechnungszeitraum"
+      },
+      "advances_paid": {
+        "name": "Gezahlte Abschläge"
+      },
+      "balance_forecast": {
+        "name": "Erwarteter Saldo"
+      },
+      "covering_advance": {
+        "name": "Deckender Abschlag"
+      }
+    }
+  }
+}
