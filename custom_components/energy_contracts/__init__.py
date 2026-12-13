@@ -15,6 +15,9 @@ type EnergyContractsConfigEntry = ConfigEntry[dict[str, ContractCoordinator]]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: EnergyContractsConfigEntry) -> bool:
+    # Zuerst anmelden: Wird ein Vertrag geändert, solange die Einrichtung noch läuft (erster Lauf nach dem Start kann
+    # dauern), lädt die Integration danach neu, statt mit den alten Vertragsdaten weiterzurechnen.
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
     coordinators = {sub.subentry_id: ContractCoordinator(hass, entry, sub)
                     for sub in entry.subentries.values() if sub.subentry_type == SUBENTRY_CONTRACT}
     # Ein Fehler beim ersten Lauf hält die Einrichtung nicht auf: Die Sensoren sind dann nicht verfügbar.
@@ -22,7 +25,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: EnergyContractsConfigEnt
         await coordinator.async_refresh()
     entry.runtime_data = coordinators
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 
 

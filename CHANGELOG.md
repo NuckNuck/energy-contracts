@@ -3,7 +3,14 @@
 Alle nennenswerten Änderungen an dieser Integration. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.1.0b2] – 2026-12-13
+
+- Wird ein Vertrag geändert, während die Integration nach dem Start noch eingerichtet wird, rechnet sie danach mit
+  den neuen Vertragsdaten (bisher erst nach einem Neuladen, Issue #3).
+
 ## [0.1.0b1] – 2026-12-13
+
+- Icon für Home Assistant (Vertragsblatt mit Blitz und Eurozeichen).
 
 Erste Entwicklungsversion (Issue #1), nur Strom.
 
