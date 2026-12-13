@@ -1,0 +1,234 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Energieverträge",
+        "description": "Keeps prices, advances and billing period of your energy contracts and calculates costs, balance and a covering advance. Contracts are added afterwards as entries under this integration."
+      }
+    },
+    "abort": {
+      "already_configured": "The integration is already set up."
+    }
+  },
+  "config_subentries": {
+    "contract": {
+      "initiate_flow": {
+        "user": "Add contract",
+        "reconfigure": "Edit contract"
+      },
+      "entry_type": "Contract",
+      "step": {
+        "user": {
+          "title": "Contract: master data",
+          "description": "Basic data of the contract. The first price follows in the next step.",
+          "data": {
+            "name": "Name",
+            "energy_type": "Energy type",
+            "meter": "Meter",
+            "supplier": "Supplier",
+            "billing_start": "Start of the billing period",
+            "billing_months": "Length of the billing period",
+            "advances_per_period": "Advances per billing period",
+            "advance_day": "Advance due day",
+            "price_guarantee_until": "Price guarantee until",
+            "forecast_sensor": "Forecast sensor"
+          },
+          "data_description": {
+            "name": "Display name of the contract, e.g. \"Household power\". Becomes the device name.",
+            "energy_type": "Kind of energy of the contract. Only electricity is available so far.",
+            "meter": "Sensor with the meter reading of this contract in kWh (total meter with long-term statistics). Costs are calculated hour by hour from its history.",
+            "supplier": "Name of the supplier, for display only.",
+            "billing_start": "First day of the current billing period: delivery start or the day after the last bill (printed on the bill). Later periods follow automatically.",
+            "billing_months": "Months between two bills, at most 12. Stated in the contract, usually 12.",
+            "advances_per_period": "Number of advance payments per billing period, usually 12, 11 for some suppliers.",
+            "advance_day": "Day of the month (1 to 28) on which the advance is due.",
+            "price_guarantee_until": "End of the price guarantee, as a note only. Leave empty if there is none.",
+            "forecast_sensor": "Optional: sensor whose state is the expected consumption in kWh from now until the end of the billing period. Used for the expected balance; without it, last year's consumption is used."
+          }
+        },
+        "first_price": {
+          "title": "Contract: first price",
+          "description": "The price that applies now. Later price changes are added with their effective date via \"Reconfigure\".",
+          "data": {
+            "valid_from": "Valid from",
+            "energy_price": "Energy price",
+            "energy_price_unit": "Unit of the energy price",
+            "base_fee": "Base fee",
+            "base_fee_period": "Period of the base fee"
+          },
+          "data_description": {
+            "valid_from": "First day this price applies. It applies until the next entry.",
+            "energy_price": "Price per kWh including taxes and levies, as stated in the contract.",
+            "energy_price_unit": "Unit in which the energy price is stated in the contract, usually ct/kWh.",
+            "base_fee": "Fixed price independent of consumption, gross, as stated in the contract. 0 if there is none.",
+            "base_fee_period": "Period the base fee refers to, usually month."
+          }
+        },
+        "reconfigure": {
+          "title": "Maintain contract",
+          "description": "Changes only take effect with \"Save and close\".",
+          "menu_options": {
+            "master": "Change master data",
+            "add_price": "Add price from a date",
+            "add_fee": "Add fee",
+            "add_advance": "Add advance from a date",
+            "add_one_off": "Add one-off amount",
+            "remove": "Remove entry",
+            "done": "Save and close"
+          }
+        },
+        "master": {
+          "title": "Change master data",
+          "data": {
+            "name": "Name",
+            "meter": "Meter",
+            "supplier": "Supplier",
+            "billing_start": "Start of the billing period",
+            "billing_months": "Length of the billing period",
+            "advances_per_period": "Advances per billing period",
+            "advance_day": "Advance due day",
+            "price_guarantee_until": "Price guarantee until",
+            "forecast_sensor": "Forecast sensor"
+          },
+          "data_description": {
+            "name": "Display name of the contract, e.g. \"Household power\". Becomes the device name.",
+            "meter": "Sensor with the meter reading of this contract in kWh (total meter with long-term statistics). Costs are calculated hour by hour from its history.",
+            "supplier": "Name of the supplier, for display only.",
+            "billing_start": "First day of the current billing period: delivery start or the day after the last bill (printed on the bill). Later periods follow automatically.",
+            "billing_months": "Months between two bills, at most 12. Stated in the contract, usually 12.",
+            "advances_per_period": "Number of advance payments per billing period, usually 12, 11 for some suppliers.",
+            "advance_day": "Day of the month (1 to 28) on which the advance is due.",
+            "price_guarantee_until": "End of the price guarantee, as a note only. Leave empty if there is none.",
+            "forecast_sensor": "Optional: sensor whose state is the expected consumption in kWh from now until the end of the billing period. Used for the expected balance; without it, last year's consumption is used."
+          }
+        },
+        "add_price": {
+          "title": "Price from a date",
+          "data": {
+            "valid_from": "Valid from",
+            "energy_price": "Energy price",
+            "energy_price_unit": "Unit of the energy price",
+            "base_fee": "Base fee",
+            "base_fee_period": "Period of the base fee"
+          },
+          "data_description": {
+            "valid_from": "First day this price applies. It applies until the next entry.",
+            "energy_price": "Price per kWh including taxes and levies, as stated in the contract.",
+            "energy_price_unit": "Unit in which the energy price is stated in the contract, usually ct/kWh.",
+            "base_fee": "Fixed price independent of consumption, gross, as stated in the contract. 0 if there is none.",
+            "base_fee_period": "Period the base fee refers to, usually month."
+          }
+        },
+        "add_fee": {
+          "title": "Add fee",
+          "data": {
+            "valid_from": "Valid from",
+            "label": "Label",
+            "amount": "Amount",
+            "period": "Period of the amount",
+            "billed_by": "Billed by"
+          },
+          "data_description": {
+            "valid_from": "First day this amount applies. It applies until the next entry with the same label.",
+            "label": "Name of the fee, e.g. \"metering fee\". A new entry with the same label replaces the old one.",
+            "amount": "Gross amount. 0 ends the fee, a negative amount is a credit (e.g. the flat grid-fee reduction under § 14a EnWG module 1).",
+            "period": "Period the amount refers to.",
+            "billed_by": "\"Supplier\": on the supplier's bill, counts towards balance and advance. \"Separate\": own bill, e.g. from the metering operator; counts as cost, not towards the balance."
+          }
+        },
+        "add_advance": {
+          "title": "Advance from a date",
+          "data": {
+            "valid_from": "Valid from",
+            "amount": "Advance"
+          },
+          "data_description": {
+            "valid_from": "First day this advance applies. Due dates from this day use it until the next entry.",
+            "amount": "Amount per advance in €, as per the supplier's payment plan."
+          }
+        },
+        "add_one_off": {
+          "title": "Add one-off amount",
+          "data": {
+            "date": "Date",
+            "label": "Label",
+            "amount": "Amount"
+          },
+          "data_description": {
+            "date": "Day the amount appears on the bill or is booked.",
+            "label": "Name of the amount, e.g. \"new customer bonus\".",
+            "amount": "Gross amount in €. Negative is a credit, e.g. a bonus."
+          }
+        },
+        "remove": {
+          "title": "Remove entry",
+          "data": {
+            "entry": "Entry"
+          },
+          "data_description": {
+            "entry": "The chosen entry is deleted when saving."
+          }
+        }
+      },
+      "error": {
+        "duplicate_valid_from": "An entry for this date already exists. Choose another date or remove the existing entry first."
+      },
+      "abort": {
+        "reconfigure_successful": "The contract was saved."
+      }
+    }
+  },
+  "selector": {
+    "energy_type": {
+      "options": {
+        "electricity": "Electricity",
+        "natural_gas": "Natural gas",
+        "heating_oil": "Heating oil",
+        "wood_pellets": "Wood pellets"
+      }
+    },
+    "price_unit": {
+      "options": {
+        "ct_per_kwh": "ct/kWh",
+        "eur_per_kwh": "€/kWh"
+      }
+    },
+    "period": {
+      "options": {
+        "month": "per month",
+        "year": "per year"
+      }
+    },
+    "billed_by": {
+      "options": {
+        "supplier": "Supplier",
+        "separate": "Separate"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "energy_price": {
+        "name": "Energy price"
+      },
+      "fixed_costs": {
+        "name": "Fixed costs"
+      },
+      "advance": {
+        "name": "Advance"
+      },
+      "cost_billing_period": {
+        "name": "Cost in billing period"
+      },
+      "advances_paid": {
+        "name": "Advances paid"
+      },
+      "balance_forecast": {
+        "name": "Expected balance"
+      },
+      "covering_advance": {
+        "name": "Covering advance"
+      }
+    }
+  }
+}
