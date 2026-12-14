@@ -74,6 +74,7 @@
             "add_advance": "Add advance from a date",
             "add_one_off": "Add one-off amount",
             "add_meter_reading": "Add meter reading",
+            "edit": "Change entry",
             "remove": "Remove entry",
             "done": "Save and close"
           }
@@ -170,6 +171,46 @@
           "data_description": {
             "date": "Day on which the meter reading applied at 00:00, e.g. the start of the billing period. A reading exactly at the start of the current billing period fills the gap if Home Assistant started recording the meter later.",
             "value": "Meter reading in kWh as printed on the bill, contract confirmation or reading. The meter sensor must show the same register."
+          }
+        },
+        "edit": {
+          "title": "Change entry",
+          "description": "The chosen entry is opened with its current values and replaced at the same place.",
+          "data": {
+            "entry": "Entry"
+          },
+          "data_description": {
+            "entry": "Entry to change."
+          }
+        },
+        "edit_entry": {
+          "title": "Change entry",
+          "description": "Changes the entry \"{entry}\". The values are saved to the entry only with \"Save and close\".",
+          "data": {
+            "valid_from": "Valid from",
+            "energy_price": "Energy price",
+            "energy_price_unit": "Unit of the energy price",
+            "base_fee": "Base fee",
+            "base_fee_period": "Period of the base fee",
+            "label": "Label",
+            "amount": "Amount",
+            "period": "Period of the amount",
+            "billed_by": "Billed by",
+            "date": "Date",
+            "value": "Meter reading"
+          },
+          "data_description": {
+            "valid_from": "First day this entry applies. It applies until the next entry (for fees: with the same label).",
+            "energy_price": "Price per kWh including taxes and levies, as stated in the contract (prices only).",
+            "energy_price_unit": "Unit in which the energy price is stated in the contract (prices only).",
+            "base_fee": "Fixed price independent of consumption, gross (prices only). 0 if there is none.",
+            "base_fee_period": "Period the base fee refers to (prices only).",
+            "label": "Name of the fee or one-off amount (fees and one-off amounts only).",
+            "amount": "Gross amount in €: price per period for fees, advance per payment, amount of a one-off. Fees and one-off amounts may be negative (credit).",
+            "period": "Period the fee amount refers to (fees only).",
+            "billed_by": "Who bills the fee: supplier, separate or unknown (fees only). Unknown counts as cost but not towards balance and covering advance.",
+            "date": "Day the entry applies to: the day of the meter reading or the day the one-off amount is booked (meter readings and one-off amounts only).",
+            "value": "Meter reading in kWh as printed on the bill or reading (meter readings only)."
           }
         },
         "remove": {

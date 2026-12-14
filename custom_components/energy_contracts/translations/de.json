@@ -74,6 +74,7 @@
             "add_advance": "Abschlag ab Stichtag hinzufügen",
             "add_one_off": "Einmalbetrag hinzufügen",
             "add_meter_reading": "Zählerstand hinzufügen",
+            "edit": "Eintrag ändern",
             "remove": "Eintrag entfernen",
             "done": "Speichern und schließen"
           }
@@ -170,6 +171,46 @@
           "data_description": {
             "date": "Tag, an dem der Zählerstand um 00:00 Uhr galt, z. B. der Beginn des Abrechnungszeitraums. Ein Stand genau am Beginn des laufenden Abrechnungszeitraums füllt die Lücke, wenn Home Assistant den Zähler erst später erfasst hat.",
             "value": "Zählerstand in kWh, so wie er auf Rechnung, Vertragsbestätigung oder Ablesung steht. Der Zähler-Sensor muss dasselbe Zählwerk zeigen."
+          }
+        },
+        "edit": {
+          "title": "Eintrag ändern",
+          "description": "Der gewählte Eintrag wird mit seinen bisherigen Werten geöffnet und an derselben Stelle ersetzt.",
+          "data": {
+            "entry": "Eintrag"
+          },
+          "data_description": {
+            "entry": "Eintrag, der geändert wird."
+          }
+        },
+        "edit_entry": {
+          "title": "Eintrag ändern",
+          "description": "Ändert den Eintrag „{entry}“. Die Werte gelten erst mit „Speichern und schließen“ im Vertrag.",
+          "data": {
+            "valid_from": "Gültig ab",
+            "energy_price": "Arbeitspreis",
+            "energy_price_unit": "Einheit des Arbeitspreises",
+            "base_fee": "Grundpreis",
+            "base_fee_period": "Zeitraum des Grundpreises",
+            "label": "Bezeichnung",
+            "amount": "Betrag",
+            "period": "Zeitraum des Betrags",
+            "billed_by": "Abrechnung über",
+            "date": "Datum",
+            "value": "Zählerstand"
+          },
+          "data_description": {
+            "valid_from": "Erster Tag, an dem der Eintrag gilt. Er gilt bis zum nächsten Eintrag (bei Gebühren: mit gleicher Bezeichnung).",
+            "energy_price": "Preis je kWh brutto (mit Steuern und Abgaben), so wie im Vertrag angegeben (nur Preise).",
+            "energy_price_unit": "Einheit, in der der Arbeitspreis im Vertrag steht (nur Preise).",
+            "base_fee": "Fester Preis unabhängig vom Verbrauch, brutto (nur Preise). 0, wenn es keinen gibt.",
+            "base_fee_period": "Zeitraum, auf den sich der Grundpreis bezieht (nur Preise).",
+            "label": "Name der Gebühr oder des Einmalbetrags (nur Gebühren und Einmalbeträge).",
+            "amount": "Betrag brutto in €: Preis je Zeitraum bei Gebühren, Betrag je Abschlag, Betrag eines Einmalbetrags. Gebühren und Einmalbeträge dürfen negativ sein (Gutschrift).",
+            "period": "Zeitraum, auf den sich der Gebührenbetrag bezieht (nur Gebühren).",
+            "billed_by": "Wer die Gebühr abrechnet: Lieferant, separat oder unbekannt (nur Gebühren). Unbekannt zählt als Kosten, aber nicht in Saldo und deckenden Abschlag.",
+            "date": "Tag, auf den sich der Eintrag bezieht: Tag der Ablesung bzw. Tag, an dem der Einmalbetrag gebucht wird (nur Zählerstände und Einmalbeträge).",
+            "value": "Zählerstand in kWh, so wie er auf Rechnung oder Ablesung steht (nur Zählerstände)."
           }
         },
         "remove": {

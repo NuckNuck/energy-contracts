@@ -36,9 +36,15 @@ werden mitgewählt.
 | Prognose-Sensor | optional; Zustand = erwarteter Verbrauch von jetzt bis zum Zeitraumende, Einheit kWh, Wh oder MWh (andere Einheiten meldet `forecast_unit_unsupported`) |
 
 Änderungen später: Untereintrag des Vertrags → „Neu konfigurieren“. Das Menü bietet Stammdaten ändern, Preis ab
-Stichtag, Gebühr, Abschlag ab Stichtag, Einmalbetrag und Zählerstand hinzufügen sowie Eintrag entfernen. Gespeichert wird mit
-„Speichern und schließen“. Ein Eintrag gilt ab seinem Stichtag bis zum nächsten. Existiert der Stichtag schon (bei
-Gebühren: mit gleicher Bezeichnung), meldet das Formular einen Fehler; nichts wird überschrieben.
+Stichtag, Gebühr, Abschlag ab Stichtag, Einmalbetrag und Zählerstand hinzufügen sowie Eintrag ändern und Eintrag entfernen. Gespeichert wird
+mit „Speichern und schließen“. Ein Eintrag gilt ab seinem Stichtag bis zum nächsten. Existiert der Stichtag schon (bei
+Gebühren: mit gleicher Bezeichnung, bei Zählerständen: das Datum), meldet das Formular einen Fehler; nichts wird
+überschrieben.
+
+„Eintrag ändern“ öffnet den gewählten Eintrag mit seinen bisherigen Werten im Formular seiner Art und ersetzt ihn an
+derselben Stelle, z. B. um den Abrechnungsweg einer Gebühr zu korrigieren. Ein geänderter Stichtag darf nicht auf den
+Stichtag eines anderen Eintrags fallen. Die Auswahllisten von „Eintrag ändern“ und „Eintrag entfernen“ zeigen bei
+Gebühren den Abrechnungsweg, z. B. „Gebühr Messstellenentgelt ab 2026-10-09: 50 €/Jahr, Abrechnung: unbekannt“.
 
 ### Zählerstand zu Beginn des Abrechnungszeitraums
 
