@@ -2,7 +2,7 @@
 
 Die Integration selbst hat keine Einstellungen. Jeder Vertrag ist ein Untereintrag (`contract`): „Vertrag hinzufügen“
 fragt Stammdaten und den ersten Preis ab. „Neu konfigurieren“ öffnet ein Menü, mit dem Stammdaten geändert und
-Preise, Gebühren, Abschläge, Einmalbeträge und Zählerstände ergänzt oder entfernt werden. Änderungen gelten erst mit
+Preise, Gebühren, Abschläge, Einmalbeträge und Zählerstände ergänzt, geändert oder entfernt werden. Änderungen gelten erst mit
 „Speichern und schließen“.
 """
 
@@ -18,7 +18,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import DOMAIN, SUBENTRY_CONTRACT, TITLE
-from .contract_core.keys import (BILLED_BY, BILLED_BY_SUPPLIER, CONF_ADVANCE_DAY, CONF_ADVANCES,
+from .contract_core.keys import (BILLED_BY, BILLED_BY_SEPARATE, BILLED_BY_SUPPLIER, BILLED_BY_UNKNOWN, CONF_ADVANCE_DAY, CONF_ADVANCES,
                                  CONF_ADVANCES_PER_PERIOD, CONF_AMOUNT, CONF_BASE_FEE, CONF_BASE_FEE_PERIOD,
                                  CONF_BILLED_BY, CONF_BILLING_MONTHS, CONF_BILLING_START, CONF_DATE,
                                  CONF_ENERGY_PRICE, CONF_ENERGY_PRICE_UNIT, CONF_ENERGY_TYPE, CONF_FEES,
@@ -31,7 +31,7 @@ LIST_KEYS = (CONF_PRICES, CONF_FEES, CONF_ADVANCES, CONF_ONE_OFFS, CONF_METER_RE
 MASTER_KEYS = (CONF_NAME, CONF_ENERGY_TYPE, CONF_METER, CONF_SUPPLIER, CONF_BILLING_START, CONF_BILLING_MONTHS,
                CONF_ADVANCES_PER_PERIOD, CONF_ADVANCE_DAY, CONF_PRICE_GUARANTEE_UNTIL, CONF_FORECAST_SENSOR)
 
-# Titel der Listeneinträge im Auswahlmenü „Eintrag entfernen“; Übersetzungen für Beschriftungen gibt es dort nicht.
+# Titel der Listeneinträge in den Auswahlmenüs „Eintrag ändern“ und „Eintrag entfernen“; Übersetzungen für Beschriftungen gibt es dort nicht.
 KIND_LABELS = {
     "de": {CONF_PRICES: "Preis", CONF_FEES: "Gebühr", CONF_ADVANCES: "Abschlag", CONF_ONE_OFFS: "Einmalbetrag",
            CONF_METER_READINGS: "Zählerstand"},
@@ -39,6 +39,11 @@ KIND_LABELS = {
            CONF_METER_READINGS: "Meter reading"},
 }
 FROM_WORD = {"de": "ab", "en": "from"}
+BILLING_WORD = {"de": "Abrechnung", "en": "Billing"}
+BILLED_BY_WORDS = {
+    "de": {BILLED_BY_SUPPLIER: "Lieferant", BILLED_BY_SEPARATE: "separat", BILLED_BY_UNKNOWN: "unbekannt"},
+    "en": {BILLED_BY_SUPPLIER: "supplier", BILLED_BY_SEPARATE: "separate", BILLED_BY_UNKNOWN: "unknown"},
+}
 
 
 def _number(minimum: float | None = 0) -> selector.NumberSelector:
@@ -117,6 +122,18 @@ ONE_OFF_SCHEMA = vol.Schema({
     vol.Required(CONF_AMOUNT): _number(None),
 })
 
+RECONFIGURE_MENU = ["master", "add_price", "add_fee", "add_advance", "add_one_off", "add_meter_reading", "edit",
+                    "remove", "done"]
+# Formular je Listenart (für Hinzufügen und Ändern).
+ENTRY_SCHEMAS = {CONF_PRICES: price_schema, CONF_FEES: lambda: FEE_SCHEMA, CONF_ADVANCES: lambda: ADVANCE_SCHEMA,
+                 CONF_ONE_OFFS: lambda: ONE_OFF_SCHEMA, CONF_METER_READINGS: lambda: METER_READING_SCHEMA}
+# Je Listenart: Felder, die einen Eintrag eindeutig machen (leer: mehrere Einträge am selben Tag erlaubt), und das
+# Formularfeld, das bei einem Konflikt den Fehler zeigt.
+ENTRY_KEYS: dict[str, tuple[tuple[str, ...], str]] = {
+    CONF_PRICES: ((CONF_VALID_FROM,), CONF_VALID_FROM), CONF_FEES: ((CONF_LABEL, CONF_VALID_FROM), CONF_VALID_FROM),
+    CONF_ADVANCES: ((CONF_VALID_FROM,), CONF_VALID_FROM), CONF_ONE_OFFS: ((), CONF_VALID_FROM),
+    CONF_METER_READINGS: ((CONF_DATE,), CONF_DATE)}
+
 
 def _master_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
     data = dict(user_input)
@@ -138,7 +155,11 @@ PRICE_UNIT_WORDS = {UNIT_CT_PER_KWH: "ct/kWh", UNIT_EUR_PER_KWH: "€/kWh"}
 
 
 def entry_label(kind: str, entry: dict[str, Any], language: str) -> str:
-    """Lesbare Beschriftung eines Listeneintrags, z. B. „Preis ab 2026-11-01: 30 ct/kWh, 10 €/Monat“."""
+    """Lesbare Beschriftung eines Listeneintrags, z. B. „Preis ab 2026-11-01: 30 ct/kWh, 10 €/Monat“.
+
+    Gebühren nennen zusätzlich den Abrechnungsweg, z. B. „Gebühr Messstelle ab 2026-10-09: 50 €/Jahr, Abrechnung:
+    unbekannt“; so sind Einträge mit gleicher Bezeichnung und Stichtag, aber anderem Abrechnungsweg unterscheidbar.
+    """
     lang = "de" if language.startswith("de") else "en"
     head = KIND_LABELS[lang][kind]
     since = f"{FROM_WORD[lang]} {entry.get(CONF_VALID_FROM)}"
@@ -147,7 +168,8 @@ def entry_label(kind: str, entry: dict[str, Any], language: str) -> str:
                 f"{entry[CONF_BASE_FEE]:g} €/{PERIOD_WORDS[lang][entry[CONF_BASE_FEE_PERIOD]]}")
     if kind == CONF_FEES:
         return (f"{head} {entry[CONF_LABEL]} {since}: {entry[CONF_AMOUNT]:g} "
-                f"€/{PERIOD_WORDS[lang][entry[CONF_PERIOD]]}")
+                f"€/{PERIOD_WORDS[lang][entry[CONF_PERIOD]]}, {BILLING_WORD[lang]}: "
+                f"{BILLED_BY_WORDS[lang][entry[CONF_BILLED_BY]]}")
     if kind == CONF_ADVANCES:
         return f"{head} {since}: {entry[CONF_AMOUNT]:g} €"
     if kind == CONF_METER_READINGS:
@@ -178,6 +200,7 @@ class ContractSubentryFlow(ConfigSubentryFlow):
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
+        self._editing: tuple[str, int] | None = None
 
     # --- Anlegen ----------------------------------------------------------------------------------------------
 
@@ -202,8 +225,7 @@ class ContractSubentryFlow(ConfigSubentryFlow):
         if not self._data:
             # Listen, die ältere Verträge noch nicht haben (z. B. Zählerstände), beginnen leer.
             self._data = {key: [] for key in LIST_KEYS} | deepcopy(dict(self._get_reconfigure_subentry().data))
-        return self.async_show_menu(step_id="reconfigure", menu_options=[
-            "master", "add_price", "add_fee", "add_advance", "add_one_off", "add_meter_reading", "remove", "done"])
+        return self.async_show_menu(step_id="reconfigure", menu_options=RECONFIGURE_MENU)
 
     async def async_step_done(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         return self.async_update_and_abort(self._get_entry(), self._get_reconfigure_subentry(),
@@ -217,45 +239,83 @@ class ContractSubentryFlow(ConfigSubentryFlow):
         return self.async_show_form(step_id="master", data_schema=master_schema(self._data, new=False))
 
     async def async_step_add_price(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        return await self._add_entry("add_price", CONF_PRICES, price_schema(), user_input, (CONF_VALID_FROM,))
+        return await self._add_entry("add_price", CONF_PRICES, user_input)
 
     async def async_step_add_fee(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        return await self._add_entry("add_fee", CONF_FEES, FEE_SCHEMA, user_input, (CONF_LABEL, CONF_VALID_FROM))
+        return await self._add_entry("add_fee", CONF_FEES, user_input)
 
     async def async_step_add_advance(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        return await self._add_entry("add_advance", CONF_ADVANCES, ADVANCE_SCHEMA, user_input, (CONF_VALID_FROM,))
+        return await self._add_entry("add_advance", CONF_ADVANCES, user_input)
 
     async def async_step_add_one_off(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        return await self._add_entry("add_one_off", CONF_ONE_OFFS, ONE_OFF_SCHEMA, user_input, None)
+        return await self._add_entry("add_one_off", CONF_ONE_OFFS, user_input)
 
     async def async_step_add_meter_reading(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
-        return await self._add_entry("add_meter_reading", CONF_METER_READINGS, METER_READING_SCHEMA, user_input,
-                                     (CONF_DATE,), CONF_DATE)
+        return await self._add_entry("add_meter_reading", CONF_METER_READINGS, user_input)
 
-    async def _add_entry(self, step_id: str, list_key: str, schema: vol.Schema, user_input: dict[str, Any] | None,
-                         unique_on: tuple[str, ...] | None, error_field: str = CONF_VALID_FROM) -> SubentryFlowResult:
-        """Eintrag anhängen. Gleicher Schlüssel (`unique_on`) wie ein vorhandener Eintrag wird nie überschrieben."""
+    def _conflict(self, list_key: str, entry: dict[str, Any], ignore_index: int | None) -> bool:
+        """Hat ein anderer Eintrag der Liste denselben Schlüssel (`ENTRY_KEYS`) wie `entry`?"""
+        unique_on = ENTRY_KEYS[list_key][0]
+        return bool(unique_on) and any(
+            all(old[k] == entry[k] for k in unique_on)
+            for i, old in enumerate(self._data[list_key]) if i != ignore_index)
+
+    async def _add_entry(self, step_id: str, list_key: str, user_input: dict[str, Any] | None) -> SubentryFlowResult:
+        """Eintrag anhängen. Gleicher Schlüssel wie ein vorhandener Eintrag wird nie überschrieben."""
         errors: dict[str, str] = {}
         if user_input is not None:
             entry = _entry_from_input(user_input)
-            if unique_on and any(all(old[k] == entry[k] for k in unique_on) for old in self._data[list_key]):
-                errors[error_field] = "duplicate_valid_from"
+            if self._conflict(list_key, entry, None):
+                errors[ENTRY_KEYS[list_key][1]] = "duplicate_valid_from"
             else:
                 self._data[list_key] = [*self._data[list_key], entry]
                 return await self.async_step_reconfigure()
-        return self.async_show_form(step_id=step_id, errors=errors,
-                                    data_schema=self.add_suggested_values_to_schema(schema, user_input))
+        return self.async_show_form(step_id=step_id, errors=errors, data_schema=self.add_suggested_values_to_schema(
+            ENTRY_SCHEMAS[list_key](), user_input))
+
+    def _entry_options(self) -> list[selector.SelectOptionDict]:
+        language = self.hass.config.language
+        return [selector.SelectOptionDict(value=f"{key}:{i}", label=entry_label(key, entry, language))
+                for key in LIST_KEYS for i, entry in enumerate(self._data[key])]
+
+    async def async_step_edit(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Eintrag zum Ändern auswählen; weiter mit dem Formular der jeweiligen Art."""
+        if user_input is not None:
+            list_key, index = user_input["entry"].split(":")
+            self._editing = (list_key, int(index))
+            return await self.async_step_edit_entry()
+        return self._show_entry_choice("edit")
+
+    async def async_step_edit_entry(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Formular des gewählten Eintrags mit den bisherigen Werten; speichert an derselben Listenstelle."""
+        assert self._editing is not None
+        list_key, index = self._editing
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            entry = _entry_from_input(user_input)
+            if self._conflict(list_key, entry, index):
+                errors[ENTRY_KEYS[list_key][1]] = "duplicate_valid_from"
+            else:
+                self._data[list_key] = [entry if i == index else old for i, old in enumerate(self._data[list_key])]
+                self._editing = None
+                return await self.async_step_reconfigure()
+        shown = user_input if user_input is not None else self._data[list_key][index]
+        label = entry_label(list_key, self._data[list_key][index], self.hass.config.language)
+        return self.async_show_form(
+            step_id="edit_entry", errors=errors, description_placeholders={"entry": label},
+            data_schema=self.add_suggested_values_to_schema(ENTRY_SCHEMAS[list_key](), shown))
 
     async def async_step_remove(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         if user_input is not None:
             list_key, index = user_input["entry"].split(":")
             self._data[list_key] = [e for i, e in enumerate(self._data[list_key]) if i != int(index)]
             return await self.async_step_reconfigure()
-        language = self.hass.config.language
-        options = [selector.SelectOptionDict(value=f"{key}:{i}", label=entry_label(key, entry, language))
-                   for key in LIST_KEYS for i, entry in enumerate(self._data[key])]
+        return self._show_entry_choice("remove")
+
+    def _show_entry_choice(self, step_id: str) -> SubentryFlowResult:
+        options = self._entry_options()
         if not options:
-            return await self.async_step_reconfigure()
-        return self.async_show_form(step_id="remove", data_schema=vol.Schema({
+            return self.async_show_menu(step_id="reconfigure", menu_options=RECONFIGURE_MENU)
+        return self.async_show_form(step_id=step_id, data_schema=vol.Schema({
             vol.Required("entry"): selector.SelectSelector(selector.SelectSelectorConfig(
                 options=options, mode=selector.SelectSelectorMode.LIST))}))

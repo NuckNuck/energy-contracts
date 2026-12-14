@@ -71,7 +71,7 @@ async def test_reconfigure_menu_options(hass: HomeAssistant):
     entry = await setup_entry(hass)
     result = await start_reconfigure(hass, entry)
     assert result["menu_options"] == ["master", "add_price", "add_fee", "add_advance", "add_one_off",
-                                      "add_meter_reading", "remove", "done"]
+                                      "add_meter_reading", "edit", "remove", "done"]
 
 
 async def test_add_price_with_new_date_and_save(hass: HomeAssistant):
@@ -213,9 +213,135 @@ def test_entry_labels_in_both_languages():
     assert entry_label("prices", price, "de") == "Preis ab 2026-10-09: 30 ct/kWh, 10 €/Monat"
     assert entry_label("prices", price | {"energy_price_unit": "eur_per_kwh", "base_fee_period": "year"}, "en") == \
         "Price from 2026-10-09: 30 €/kWh, 10 €/year"
-    assert entry_label("fees", CONTRACT_DATA["fees"][0], "de") == "Gebühr meter ab 2026-10-09: 36.5 €/Jahr"
+    assert entry_label("fees", CONTRACT_DATA["fees"][0], "de") == \
+        "Gebühr meter ab 2026-10-09: 36.5 €/Jahr, Abrechnung: separat"
+    fee = CONTRACT_DATA["fees"][0]
+    assert entry_label("fees", fee | {"billed_by": "unknown"}, "de").endswith("Abrechnung: unbekannt")
+    assert entry_label("fees", fee | {"billed_by": "supplier"}, "de").endswith("Abrechnung: Lieferant")
+    assert entry_label("fees", fee, "en") == "Fee meter from 2026-10-09: 36.5 €/year, Billing: separate"
     assert entry_label("advances", CONTRACT_DATA["advances"][0], "en") == "Advance from 2026-11-01: 180 €"
     assert entry_label("meter_readings", {"date": "2026-10-09", "value": 12345.6}, "de") == \
         "Zählerstand 2026-10-09: 12345.6 kWh"
     assert entry_label("one_offs", {"date": "2027-10-09", "label": "Bonus", "amount": -50.0}, "de") == \
         "Einmalbetrag Bonus 2027-10-09: -50 €"
+
+
+async def open_edit(hass: HomeAssistant, entry, value: str):
+    result = await choose(hass, await start_reconfigure(hass, entry), "edit")
+    assert result["step_id"] == "edit"
+    return await submit(hass, result, {"entry": value})
+
+
+def suggested(result) -> dict:
+    return {str(k): k.description["suggested_value"] for k in result["data_schema"].schema
+            if k.description and "suggested_value" in k.description}
+
+
+async def test_edit_menu_lists_entries_with_billing_route(hass: HomeAssistant):
+    entry = await setup_entry(hass)
+    result = await choose(hass, await start_reconfigure(hass, entry), "edit")
+    options = result["data_schema"].schema["entry"].config["options"]
+    assert [o["value"] for o in options] == ["prices:0", "fees:0", "advances:0"]
+    assert options[1]["label"] == "Fee meter from 2026-10-09: 36.5 €/year, Billing: separate"
+
+
+async def test_edit_fee_billed_by_and_save(hass: HomeAssistant):
+    fee = {"valid_from": "2026-10-09", "label": "meter", "amount": 36.5, "period": "year", "billed_by": "unknown"}
+    entry = await setup_entry(hass, [subentry(CONTRACT_DATA | {"fees": [
+        fee, {**fee, "label": "other", "billed_by": "separate"}]})])
+    result = await open_edit(hass, entry, "fees:0")
+    assert result["step_id"] == "edit_entry"
+    assert suggested(result) == fee
+    result = await submit(hass, result, fee | {"billed_by": "supplier"})
+    assert result["type"] is FlowResultType.MENU
+    result = await choose(hass, result, "done")
+    await hass.async_block_till_done()
+    fees = entry.subentries["c1"].data["fees"]
+    assert [(f["label"], f["billed_by"]) for f in fees] == [("meter", "supplier"), ("other", "separate")]
+
+
+async def test_edit_advance_prefilled_and_replaced_in_place(hass: HomeAssistant):
+    advances = [{"valid_from": "2026-11-01", "amount": 180.0}, {"valid_from": "2027-03-01", "amount": 200.0}]
+    entry = await setup_entry(hass, [subentry(CONTRACT_DATA | {"advances": advances})])
+    result = await open_edit(hass, entry, "advances:0")
+    assert suggested(result) == advances[0]
+    result = await submit(hass, result, {"valid_from": "2026-11-01", "amount": 190.0})
+    result = await choose(hass, result, "done")
+    await hass.async_block_till_done()
+    assert entry.subentries["c1"].data["advances"] == [{"valid_from": "2026-11-01", "amount": 190.0}, advances[1]]
+
+
+async def test_edit_price_and_meter_reading_and_one_off(hass: HomeAssistant):
+    data = CONTRACT_DATA | {"meter_readings": [{"date": "2026-10-09", "value": 100.0}],
+                            "one_offs": [{"date": "2027-01-01", "label": "Bonus", "amount": -50.0}]}
+    entry = await setup_entry(hass, [subentry(data)])
+    result = await open_edit(hass, entry, "prices:0")
+    assert suggested(result)["energy_price"] == 30.0
+    result = await submit(hass, result, FIRST_PRICE | {"energy_price": 31.0})
+    result = await choose(hass, result, "edit")
+    result = await submit(hass, result, {"entry": "meter_readings:0"})
+    assert suggested(result) == {"date": "2026-10-09", "value": 100.0}
+    result = await submit(hass, result, {"date": "2026-10-09", "value": 120.0})
+    result = await choose(hass, result, "edit")
+    result = await submit(hass, result, {"entry": "one_offs:0"})
+    result = await submit(hass, result, {"date": "2027-01-01", "label": "Bonus", "amount": -60.0})
+    result = await choose(hass, result, "done")
+    await hass.async_block_till_done()
+    sub = entry.subentries["c1"].data
+    assert sub["prices"][0]["energy_price"] == 31.0
+    assert sub["meter_readings"] == [{"date": "2026-10-09", "value": 120.0}]
+    assert sub["one_offs"] == [{"date": "2027-01-01", "label": "Bonus", "amount": -60.0}]
+
+
+async def test_edit_conflict_with_other_entry_is_rejected(hass: HomeAssistant):
+    advances = [{"valid_from": "2026-11-01", "amount": 180.0}, {"valid_from": "2027-03-01", "amount": 200.0}]
+    entry = await setup_entry(hass, [subentry(CONTRACT_DATA | {"advances": advances})])
+    result = await open_edit(hass, entry, "advances:1")
+    result = await submit(hass, result, {"valid_from": "2026-11-01", "amount": 5.0})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"valid_from": "duplicate_valid_from"}
+    result = await submit(hass, result, {"valid_from": "2027-04-01", "amount": 5.0})
+    assert result["type"] is FlowResultType.MENU
+    result = await choose(hass, result, "done")
+    await hass.async_block_till_done()
+    assert entry.subentries["c1"].data["advances"][0] == advances[0]
+    assert entry.subentries["c1"].data["advances"][1] == {"valid_from": "2027-04-01", "amount": 5.0}
+
+
+async def test_edit_fee_conflict_needs_same_label_and_date(hass: HomeAssistant):
+    fee = {"valid_from": "2026-10-09", "label": "meter", "amount": 1.0, "period": "year", "billed_by": "separate"}
+    entry = await setup_entry(hass, [subentry(CONTRACT_DATA | {"fees": [fee, {**fee, "label": "other"}]})])
+    result = await open_edit(hass, entry, "fees:1")
+    result = await submit(hass, result, fee)
+    assert result["errors"] == {"valid_from": "duplicate_valid_from"}
+    result = await submit(hass, result, {**fee, "label": "third"})
+    assert result["type"] is FlowResultType.MENU
+
+
+async def test_edit_meter_reading_conflict_reports_on_date(hass: HomeAssistant):
+    readings = [{"date": "2026-10-09", "value": 1.0}, {"date": "2027-10-09", "value": 2.0}]
+    entry = await setup_entry(hass, [subentry(CONTRACT_DATA | {"meter_readings": readings})])
+    result = await open_edit(hass, entry, "meter_readings:1")
+    result = await submit(hass, result, {"date": "2026-10-09", "value": 2.0})
+    assert result["errors"] == {"date": "duplicate_valid_from"}
+
+
+async def test_edit_without_date_change_is_no_conflict(hass: HomeAssistant):
+    entry = await setup_entry(hass)
+    result = await open_edit(hass, entry, "prices:0")
+    result = await submit(hass, result, FIRST_PRICE)
+    assert result["type"] is FlowResultType.MENU
+
+
+async def test_edit_not_saved_without_done(hass: HomeAssistant):
+    entry = await setup_entry(hass)
+    result = await open_edit(hass, entry, "advances:0")
+    await submit(hass, result, {"valid_from": "2026-11-01", "amount": 999.0})
+    assert entry.subentries["c1"].data["advances"] == [{"valid_from": "2026-11-01", "amount": 180.0}]
+
+
+async def test_edit_without_entries_returns_to_menu(hass: HomeAssistant):
+    empty = CONTRACT_DATA | {"prices": [], "fees": [], "advances": [], "one_offs": []}
+    entry = await setup_entry(hass, [subentry(empty)])
+    result = await choose(hass, await start_reconfigure(hass, entry), "edit")
+    assert result["type"] is FlowResultType.MENU

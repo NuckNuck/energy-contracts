@@ -3,6 +3,14 @@
 Alle nennenswerten Änderungen an dieser Integration. Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionen nach [Semantic Versioning](https://semver.org/lang/de/).
 
+## [0.1.0b4] – 2026-12-14
+
+- Neuer Menüpunkt „Eintrag ändern“ in „Neu konfigurieren“: ein vorhandener Preis, eine Gebühr, ein Abschlag, ein
+  Einmalbetrag oder ein Zählerstand wird mit den bisherigen Werten geöffnet und an derselben Stelle ersetzt, z. B. um
+  den Abrechnungsweg einer Gebühr zu korrigieren. Ein Stichtag, den ein anderer Eintrag schon hat, wird abgelehnt
+  (Issue #7).
+- Die Auswahllisten von „Eintrag ändern“ und „Eintrag entfernen“ nennen bei Gebühren den Abrechnungsweg.
+
 ## [0.1.0b3] – 2026-12-13
 
 - Wird der Prognose-Sensor nach einem Neuladen wieder verfügbar, rechnen Saldo und deckender Abschlag sofort neu statt
